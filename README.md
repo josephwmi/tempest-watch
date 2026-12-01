@@ -201,15 +201,20 @@ pinned Actions and npm dependencies current with a weekly pull request.
 
 ### Cutting a release
 
-Publishing needs no token anywhere but the workflow itself; either way runs the
+Publishing needs no token anywhere but the workflow itself; every route runs the
 tests, `npm run check` and the build, then attaches the `.zab` as
 `tempest-watch-balance2.zab`:
 
+- **Merge a version bump to `main`** — the usual way, and nothing to run by
+  hand. The workflow reads the version from `app.json`; if that release does not
+  exist it creates the `vX.Y.Z` tag and publishes it, and if it does (most
+  pushes to `main`) it skips without failing.
 - **Run the Release workflow by hand** — Actions › Release › Run workflow, on
-  `main` (the job only starts there). It reads the version from `app.json` and
-  creates the `vX.Y.Z` tag itself.
+  `main` (the job only starts there). Same as a merge: the tag comes from
+  `app.json`.
 - **Push the tag** — `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow
-  refuses a tag that disagrees with `app.json`, so commit a bump first.
+  refuses a tag that disagrees with `app.json`, or one whose release already
+  exists, so commit a bump first.
 
 The download links in this README and both install guides return 404 until one of
 those has run. An existing release is not overwritten: delete it on GitHub first,

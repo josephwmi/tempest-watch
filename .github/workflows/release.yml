@@ -1,12 +1,14 @@
 name: Release
 
-# Pushing a v* tag publishes that version. Running it by hand does the same for
-# the version in app.json, creating the tag, so publishing never needs a token
-# used anywhere but here.
+# Publishing never needs a token outside this workflow. A v* tag publishes that
+# version, a push to main publishes the version in app.json when it has not been
+# released yet, and a manual run does the same from main.
 on:
   push:
     tags:
       - 'v*'
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -15,8 +17,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # gh creates a missing tag from the default branch, so a manual run may only
-    # start there. A tag push already carries its own commit.
+    # gh creates a missing tag from the default branch, so a run without a tag
+    # (a push to main, or a manual run) may only start there. A tag push
+    # already carries its own commit.
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     steps:
       # The token is only for the final gh step: do not leave it in .git/config
@@ -35,12 +38,13 @@ jobs:
         run: npm ci
 
       # A tag that disagrees with app.json would publish a package whose version
-      # does not match the release it is attached to.
+      # does not match the release it is attached to. Every other trigger (a push
+      # to main, a manual run) takes the tag from app.json instead.
       - name: Work out the version to publish
         id: version
         run: |
           version=$(node -p "require('./app.json').app.version.name")
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="$GITHUB_REF_NAME"
             if [ "v$version" != "$tag" ]; then
               echo "::error::tag $tag does not match app.json ($version)"
@@ -49,21 +53,42 @@ jobs:
           else
             tag="v$version"
           fi
+
+          # A push to main only publishes a version bump, so most pushes to main
+          # find their release already there: skip cleanly, and never fail a
+          # repeated push. A pushed tag that finds a release is a real mistake.
+          exists=false
+          if gh release view "$tag" > /dev/null 2>&1; then exists=true; fi
+          if [ "$exists" = "true" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "::error::release $tag already exists"
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "publishing $tag"
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+          if [ "$exists" = "true" ]; then
+            echo "$tag is already published: nothing to do"
+          else
+            echo "publishing $tag"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Unit tests
+        if: steps.version.outputs.exists != 'true'
         run: npm test
 
       - name: Version and release links agree with app.json
+        if: steps.version.outputs.exists != 'true'
         run: npm run check
 
       - name: Build the watch package
+        if: steps.version.outputs.exists != 'true'
         run: npx zeus build
 
       # The download links in the README and the install guides point at this
       # exact filename, not at the timestamped one zeus writes.
       - name: Rename the package to the released filename
+        if: steps.version.outputs.exists != 'true'
         run: |
           count=$(ls dist/*.zab | wc -l)
           if [ "$count" != "1" ]; then
@@ -76,6 +101,7 @@ jobs:
       # gh uploads the file under its own name, which is why the step above
       # renames it; a failing upload fails this step.
       - name: Create the release and attach the package
+        if: steps.version.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
