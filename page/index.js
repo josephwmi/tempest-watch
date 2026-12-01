@@ -33,6 +33,10 @@ const AGE_TICK_MS = 30000
 // A reading older than this is labelled stale even when nothing failed: Tempest
 // reports about once a minute, so this much silence means something is wrong.
 const STALE_AFTER_S = 15 * 60
+// The side service can stop answering without ever rejecting: a fetch that never
+// settles, or a phone that walked away. Past this the page gives up instead of
+// waiting on a reply that cannot arrive.
+const REQUEST_TIMEOUT_MS = 15000
 
 function label(opts) {
   return hmUI.createWidget(hmUI.widget.TEXT, Object.assign({
@@ -79,7 +83,8 @@ Page(
       dots: [],
       stale: false,
       ageTimer: null,
-      refreshTimer: null
+      refreshTimer: null,
+      requestTimer: null
     },
 
     onInit() {
@@ -111,6 +116,13 @@ Page(
 
     onResume() {
       // Come back from the Zepp app with a station ID filled in, or just reopen.
+      // Anything still in flight when the app was backgrounded is abandoned: its
+      // answer may never come, and `loading` would otherwise block every later
+      // refresh until the app was relaunched.
+      if (this.state.loading) {
+        this.state.loading = false
+        this.clearRequestTimeout()
+      }
       if (this.state.config && isConfigured(this.state.config)) this.load(false)
       this.startTimers()
     },
@@ -152,8 +164,17 @@ Page(
       w.mid = text(L.mid, { color: COLOR_ACCENT })
       w.small = text(L.small, { color: COLOR_DIM })
 
-      // Status block: shown when there is no reading to show.
+      // Status block: takes the whole screen when there is no reading to show.
       w.status = text(L.status, { color: COLOR_TEXT, text_style: hmUI.text_style.WRAP })
+
+      // One dim line under the dots, for when a reading is on screen but old.
+      const noteFont = Math.max(12, Math.round(L.dots.size * 3))
+      const noteH = Math.round(noteFont * 1.7)
+      w.note = text(
+        { x: 0, y: Math.min(L.dots.y + L.dots.size + 4, H - noteH - 4), w: W, h: noteH, font: noteFont },
+        { color: COLOR_WARN }
+      )
+      w.note.setProperty(hmUI.prop.VISIBLE, false)
 
       const B = L.buttons
       w.prev = makeButton('\u2039', B.prev, B.font, () => this.turn(-1))
@@ -241,6 +262,31 @@ Page(
         clearTimeout(this.state.refreshTimer)
         this.state.refreshTimer = null
       }
+      if (this.state.requestTimer) {
+        clearTimeout(this.state.requestTimer)
+        this.state.requestTimer = null
+      }
+    },
+
+    // A reply that never comes must not leave `loading` set for ever: the button
+    // and every auto refresh would be ignored until the app was relaunched.
+    armRequestTimeout() {
+      this.clearRequestTimeout()
+      this.state.requestTimer = setTimeout(() => {
+        this.state.requestTimer = null
+        if (!this.state.loading) return
+        this.state.loading = false
+        this.state.error = ERR.TIMEOUT
+        this.state.errorText = ''
+        this.paintStatus()
+        this.scheduleAutoRefresh()
+      }, REQUEST_TIMEOUT_MS)
+    },
+
+    clearRequestTimeout() {
+      if (!this.state.requestTimer) return
+      clearTimeout(this.state.requestTimer)
+      this.state.requestTimer = null
     },
 
     scheduleAutoRefresh() {
@@ -261,15 +307,21 @@ Page(
       this.paintHeader()
     },
 
-    // Everything describePage() needs, including a fresh clock. The badge shows
-    // when the last fetch failed, and turns itself on as a reading goes stale.
-    ctx() {
+    // A reading is stale either because a fetch failed or because the station has
+    // gone quiet for longer than it ever does.
+    isStale() {
       const v = this.state.view
-      const tooOld = !!(v && v.updatedAt && Date.now() / 1000 - v.updatedAt > STALE_AFTER_S)
+      if (!v) return false
+      if (this.state.stale) return true
+      return !!(v.updatedAt && Date.now() / 1000 - v.updatedAt > STALE_AFTER_S)
+    },
+
+    // Everything describePage() needs, including a fresh clock.
+    ctx() {
       return {
         t: gettext,
         nowMs: Date.now(),
-        stale: this.state.stale || tooOld,
+        stale: this.isStale(),
         forecast: this.state.forecast
       }
     },
@@ -290,12 +342,14 @@ Page(
       this.state.error = null
       this.state.errorText = ''
       this.paintStatus()
+      this.armRequestTimeout()
       this.request({ method: 'GET_WEATHER', params: { force: !!force } })
         .then((data) => {
           this.applyResult(data)
           this.loadForecast(force)
         })
         .catch(() => {
+          this.clearRequestTimeout()
           this.state.loading = false
           this.state.error = ERR.NETWORK
           this.paintStatus()
@@ -323,6 +377,7 @@ Page(
     },
 
     applyResult(data) {
+      this.clearRequestTimeout()
       this.state.loading = false
       const params = data || {}
       if (params.config) this.state.config = normalizeConfig(params.config)
@@ -352,7 +407,7 @@ Page(
       const d = describePage(this.state.page, v, this.ctx())
       setText(w.title, d.title)
       setText(w.cond, d.cond)
-      w.cond.setProperty(hmUI.prop.COLOR, this.state.stale ? COLOR_WARN : COLOR_ACCENT)
+      w.cond.setProperty(hmUI.prop.COLOR, this.isStale() ? COLOR_WARN : COLOR_ACCENT)
     },
 
     paintView() {
@@ -375,32 +430,42 @@ Page(
       if (!w.status) return
       const hasView = !!this.state.view
       const cfg = this.state.config
+      // A setup problem or a rejected token needs the whole screen; a refresh
+      // that failed does not, because the last reading is still worth showing.
+      const blocking = this.state.error === ERR.NO_STATION ||
+        this.state.error === ERR.NO_TOKEN ||
+        this.state.error === ERR.AUTH ||
+        this.state.error === ERR.BAD_STATION ||
+        (cfg && !isConfigured(cfg))
+      const keepData = hasView && !blocking
       let message = ''
       let retry = false
 
-      if (this.state.loading && !hasView) {
-        message = gettext('fetching')
-      } else if (this.state.error === ERR.NO_STATION || (cfg && !isConfigured(cfg))) {
-        message = gettext('noStationHelp')
-      } else if (this.state.error === ERR.NO_TOKEN) {
-        message = gettext('noTokenHelp')
-      } else if (this.state.error === ERR.AUTH) {
-        message = gettext('authHelp')
-        retry = true
-      } else if (this.state.error === ERR.BAD_STATION) {
-        message = gettext('badStationHelp')
-      } else if (this.state.error === ERR.BAD_DATA) {
-        message = gettext('badDataHelp')
-        retry = true
-      } else if (this.state.error === ERR.TIMEOUT) {
-        message = gettext('timeoutHelp')
-        retry = true
-      } else if (this.state.error === ERR.HTTP || this.state.error === ERR.NETWORK) {
-        message = this.state.errorText || gettext('unreachable')
-        retry = true
-      } else if (!hasView && !this.state.loading) {
-        message = gettext('noReading')
-        retry = true
+      if (!keepData) {
+        if (this.state.loading && !hasView) {
+          message = gettext('fetching')
+        } else if (this.state.error === ERR.NO_STATION || (cfg && !isConfigured(cfg))) {
+          message = gettext('noStationHelp')
+        } else if (this.state.error === ERR.NO_TOKEN) {
+          message = gettext('noTokenHelp')
+        } else if (this.state.error === ERR.AUTH) {
+          message = gettext('authHelp')
+          retry = true
+        } else if (this.state.error === ERR.BAD_STATION) {
+          message = gettext('badStationHelp')
+        } else if (this.state.error === ERR.BAD_DATA) {
+          message = gettext('badDataHelp')
+          retry = true
+        } else if (this.state.error === ERR.TIMEOUT) {
+          message = gettext('timeoutHelp')
+          retry = true
+        } else if (this.state.error === ERR.HTTP || this.state.error === ERR.NETWORK) {
+          message = this.state.errorText || gettext('unreachable')
+          retry = true
+        } else if (!hasView && !this.state.loading) {
+          message = gettext('noReading')
+          retry = true
+        }
       }
 
       const showStatus = !!message
@@ -422,6 +487,16 @@ Page(
       controls.forEach((n) => {
         if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible)
       })
+
+      // Numbers stay on screen under a failed refresh, so one dim line says why
+      // they are the old ones. The amber header carries the "Stale" word.
+      const note = keepData && this.state.error && this.state.page !== PAGE.SUPPORT
+        ? gettext('lastRefreshFailed')
+        : ''
+      if (w.note) {
+        w.note.setProperty(hmUI.prop.VISIBLE, !!note)
+        if (note) w.note.setProperty(hmUI.prop.TEXT, note)
+      }
     },
 
     paintSupport() {

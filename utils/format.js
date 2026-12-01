@@ -171,6 +171,7 @@ export function toForecastViewModel(payload, cfg) {
 
   return {
     units: imperial ? 'imperial' : 'metric',
+    tempUnit: imperial ? '\u00b0F' : '\u00b0C',
     days: daily.slice(0, 2).map((day) => ({
       high: convert(day.air_temp_high),
       low: convert(day.air_temp_low),

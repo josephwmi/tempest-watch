@@ -353,7 +353,8 @@ test('page 5: today and tomorrow from the forecast', async () => {
   const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
   const forecast = fmt.toForecastViewModel(FORECAST, IMPERIAL)
   const d = content.describePage(content.PAGE.FORECAST, vm, { t, nowMs: NOW, forecast })
-  assert.equal(d.big, '78\u00b0 / 59\u00b0')
+  // Today's line names the unit so the page is not ambiguous after a units change.
+  assert.equal(d.big, '78\u00b0F / 59\u00b0F')
   assert.equal(d.mid, 'Today  \u00b7  Partly cloudy  \u00b7  10%')
   assert.equal(d.small, 'Tomorrow 72\u00b0 / 55\u00b0  \u00b7  20%')
 })
@@ -708,6 +709,7 @@ test('settings page: the parked-check poller stops and its timer is released', (
   assert.match(src, /this\.clearWatchTimer\(\)/, 'the answer timeout is cleared')
   assert.ok(src.includes('PENDING_RESULT_KEY'), 'the answer has its own key')
   assert.ok(!/stopPolling = \(\) => \{\}/.test(src), 'no no-op stopPolling')
+  assert.match(src, /onDestroy\(\)\s*\{[^}]*stopPolling\(\)[^}]*clearWatchTimer\(\)/, 'leaving the page releases both timers')
 })
 
 test('support screen: the exact donation text with a literal $JosephWMI', () => {

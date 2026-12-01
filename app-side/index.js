@@ -101,25 +101,47 @@ function readResponse(response, cfg) {
   return { ok: true, payload: body }
 }
 
+function failedRequest(error) {
+  const msg = (error && (error.message || error.toString())) || 'unknown'
+  // A request that timed out is a different problem from no connection at all:
+  // the watch says so instead of blaming the phone's signal.
+  if (/timeout|timed out/i.test(msg)) {
+    return { ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' }
+  }
+  return { ok: false, error: ERR.NETWORK, message: 'No connection to Tempest' }
+}
+
+// Zepp's fetch understands url, method, headers and body only: its own `timeout`
+// option is ignored, so the deadline is enforced here or the watch waits for ever.
+const REQUEST_TIMEOUT_MS = 12000
+
 function requestJson(url, cfg) {
-  return fetch({
-    url: url,
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    timeout: 12000
+  return new Promise(function (resolve) {
+    let settled = false
+    let timer = null
+    function finish(result) {
+      if (settled) return
+      settled = true
+      if (timer && typeof clearTimeout === 'function') clearTimeout(timer)
+      resolve(result)
+    }
+    if (typeof setTimeout === 'function') {
+      timer = setTimeout(function () {
+        finish({ ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' })
+      }, REQUEST_TIMEOUT_MS)
+    }
+    fetch({
+      url: url,
+      method: 'GET',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (response) {
+        finish(readResponse(response, cfg))
+      })
+      .catch(function (error) {
+        finish(failedRequest(error))
+      })
   })
-    .then(function (response) {
-      return readResponse(response, cfg)
-    })
-    .catch(function (error) {
-      const msg = (error && (error.message || error.toString())) || 'unknown'
-      // A request that timed out is a different problem from no connection at
-      // all: the watch says so instead of blaming the phone's signal.
-      if (/timeout|timed out/i.test(msg)) {
-        return { ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' }
-      }
-      return { ok: false, error: ERR.NETWORK, message: 'No connection to Tempest' }
-    })
 }
 
 // One call to Tempest, mapped to { ok: true, payload } or { ok: false, error, message }.
@@ -331,7 +353,7 @@ AppSideService(
       } else if (req.method === 'GET_PENDING_TEST') {
         getPendingTest(res, this)
       } else {
-        res({ message: 'unknown method ' + req.method })
+        res(null, { ok: false, error: ERR.NETWORK, message: 'Unknown request: ' + req.method })
       }
     },
     // The settings page on the phone writes to settingsStorage; push the change

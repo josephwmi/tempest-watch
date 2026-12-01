@@ -99,6 +99,9 @@ msgstr "Station"
 msgid "stale"
 msgstr "Stale"
 
+msgid "lastRefreshFailed"
+msgstr "Last refresh failed"
+
 msgid "conditionThunderstorm"
 msgstr "Thunderstorm"
 

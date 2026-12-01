@@ -90,9 +90,12 @@ export function headerText(vm, opts) {
   return parts.join(SEP)
 }
 
-export function rangeText(day) {
-  const hi = day && day.high !== null && day.high !== undefined ? Math.round(day.high) + '\u00b0' : '--'
-  const lo = day && day.low !== null && day.low !== undefined ? Math.round(day.low) + '\u00b0' : '--'
+// "78°F / 59°F" with a unit, "72° / 55°" without: today's line names the unit
+// and tomorrow's stays short.
+export function rangeText(day, unit) {
+  const suffix = unit || '\u00b0'
+  const hi = day && day.high !== null && day.high !== undefined ? Math.round(day.high) + suffix : '--'
+  const lo = day && day.low !== null && day.low !== undefined ? Math.round(day.low) + suffix : '--'
   return hi + ' / ' + lo
 }
 
@@ -172,7 +175,8 @@ export function describePage(page, vm, opts) {
         out.small = t('tapRefresh')
         break
       }
-      out.big = rangeText(today)
+      const unit = (opts && opts.forecast && opts.forecast.tempUnit) || ''
+      out.big = rangeText(today, unit)
       out.mid = t('today') + (today.conditions ? SEP + today.conditions : '') + precipSuffix(today)
       out.small = days[1]
         ? t('tomorrow') + ' ' + rangeText(days[1]) + precipSuffix(days[1])

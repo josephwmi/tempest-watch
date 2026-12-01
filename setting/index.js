@@ -311,6 +311,13 @@ AppSettingsPage({
     if (msg && msg.method === 'TEST_RESULT') this.finish(msg.params)
   },
 
+  // Leaving the settings page must take the one-second poll with it: there is no
+  // result left to wait for once the page is gone.
+  onDestroy() {
+    this.stopPolling()
+    this.clearWatchTimer()
+  },
+
   build(props) {
     this.state.props = props
     this.state.cfg = readCfg(props)
