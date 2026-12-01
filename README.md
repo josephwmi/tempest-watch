@@ -13,6 +13,9 @@ gust, pressure and trend, UV, solar, rain today and lightning.
   watch itself has no internet
 - Settings page: `setting/index.js` — where you enter the station ID and access token
 - Mapping and unit conversion: `utils/format.js` (pure JS, unit tested)
+- Shortcut card: `app-widget/index.js` — the last reading on the negative screen;
+  a card has no connection of its own, so it reads what the page stored
+  (`utils/watchstore.js`, `utils/lastreading.js`)
 - Tests: `npm test` (no watch needed)
 
 ## How it works
@@ -23,7 +26,7 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
                                 ▼
                           Tempest cloud  ──▶  latest observation (SI units)
                                 │
-        ◀──mapped view model────┘  (F/mph/inHg/in or C/m/s/hPa/mm)
+        ◀──mapped view model────┘  (F/mph/inHg/in or C/km/h/hPa/mm)
 ```
 
 - The last good reading is cached in the phone's settings storage, so opening the
@@ -60,6 +63,12 @@ the way a back swipe does everywhere else in Zepp OS.
 *(Page 1 with sample data, rendered at 360 x 360 from the app's own layout
 (`page/metrics.js`) by `python3 scripts/make-screenshots.py`. The watch draws the
 text in its own font.)*
+
+The six screens in `docs/app-preview.html` are written by `npm run preview`
+(`scripts/make-preview.cjs`) from `page/content.js` and `utils/format.js`, so the
+numbers and words on that page are what the watch would show for its sample
+payload; edit the screen words there, never by hand. `npm run check` fails when
+they no longer match.
 
 ## Install in one tap on the watch
 
@@ -167,10 +176,12 @@ Current version: **2.5.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, bump `app.version.code` and `app.version.name` in
-`app.json`, then run `node scripts/release-notes.cjs --write`. That script reads
-`app.json` rather than trusting these words: it updates this README, both install
-guides and `package.json`, and `npm run check` (run by CI) fails if any of them
-have drifted again.
+`app.json`, add that version to `CHANGELOG.md`, then run
+`node scripts/release-notes.cjs --write`. That script reads `app.json` rather
+than trusting these words: it updates this README, both install guides and
+`package.json`, and `npm run check` (run by CI) fails if any of them, or the
+newest changelog entry, have drifted again. `.github/dependabot.yml` keeps the
+pinned Actions and npm dependencies current with a weekly pull request.
 
 ## Support screen
 

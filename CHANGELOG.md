@@ -1,0 +1,38 @@
+# Changelog
+
+What changed for the people wearing the watch. `npm run check` fails when the
+newest entry here is not the version in `app.json`.
+
+## 2.5.0
+
+- A refresh that fails keeps the last reading on screen: the header turns amber
+  and says "Stale", one dim line under the dots says the refresh failed, and the
+  numbers stay put instead of disappearing behind a message.
+- A request that never answers is cut off after 15 seconds on the watch and 12
+  seconds on the phone, so the refresh button and auto refresh keep working
+  instead of freezing until the app is reopened.
+- The forecast screen names its unit, so changing units cannot leave it unclear.
+- Metric wind is shown in km/h rather than the API's m/s.
+- "Today" and "Tomorrow" appear only when the station's own day still matches;
+  otherwise the forecast keeps its numbers without the label.
+- Switching units on the phone refetches immediately, instead of showing the old
+  unit's numbers from the cache for up to half an hour.
+- A shortcut card shows the last reading on the negative screen; tapping it opens
+  the app.
+- The settings page stops polling for a connection-check answer when it closes.
+
+## 2.1.0
+
+- Six screens: temperature, wind, air, sun and rain, a daily forecast, and a
+  support screen.
+- Daily high and low, conditions and rain chance from Tempest's `better_forecast`,
+  cached for half an hour.
+- An amber "Stale" marker once a reading is more than fifteen minutes old.
+- The personal access token is required, and the settings page says so.
+- A connection check that survives the settings page not reaching the phone
+  service: it is answered the next time the watch app opens.
+
+## 2.0.0
+
+- The KiezelPay payment SDK is removed. Nothing is locked and nothing is charged.
+- One package covers both round and square watches.

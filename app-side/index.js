@@ -175,8 +175,10 @@ function cachedFetch(res, opts, force) {
     return
   }
   const cache = readStore(opts.key)
-  const fresh = cache && cache.stationId === cfg.stationId &&
-    Date.now() - (cache.fetchedAt || 0) < opts.ttl
+  // A cached view is only reusable for the units it was formatted in: otherwise
+  // switching units would show the old unit's numbers for the cache's lifetime.
+  const usable = cache && cache.stationId === cfg.stationId && cache.units === cfg.units
+  const fresh = usable && Date.now() - (cache.fetchedAt || 0) < opts.ttl
   if (!force && fresh) {
     res(null, Object.assign({ ok: true, cached: true, config: cfg }, cache.view))
     return
@@ -185,7 +187,7 @@ function cachedFetch(res, opts, force) {
     if (!result.ok) {
       // Keep showing the last good view rather than an empty screen: the watch
       // marks it stale and says the refresh failed.
-      const stale = cache && cache.stationId === cfg.stationId ? cache.view : null
+      const stale = usable ? cache.view : null
       res(null, { ok: false, error: result.error, message: result.message, config: cfg, stale: stale })
       return
     }
@@ -194,7 +196,7 @@ function cachedFetch(res, opts, force) {
       res(null, { ok: false, error: ERR.BAD_DATA, message: opts.emptyMessage, config: cfg })
       return
     }
-    writeStore(opts.key, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
+    writeStore(opts.key, { stationId: cfg.stationId, units: cfg.units, fetchedAt: Date.now(), view: view })
     res(null, Object.assign({ ok: true, config: cfg }, view))
   })
 }

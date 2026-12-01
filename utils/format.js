@@ -39,6 +39,13 @@ export function mpsToMph(mps) {
   return mps === null ? null : mps * 2.2369362920544
 }
 
+// Metric wind is shown in km/h: m/s is the API's unit, not what people read.
+export function mpsToKmh(mps) {
+  return mps === null ? null : mps * 3.6
+}
+
+const KMH_PER_MPH = 1.609344
+
 export function mbToInHg(mb) {
   return mb === null ? null : mb * 0.0295299830714
 }
@@ -128,9 +135,9 @@ export function toViewModel(payload, cfg, nowMs) {
 
     humidity: rh === null ? null : Math.round(rh),
 
-    wind: round(imperial ? mpsToMph(windMps) : windMps, 1),
-    gust: round(imperial ? mpsToMph(gustMps) : gustMps, 1),
-    windUnit: imperial ? 'mph' : 'm/s',
+    wind: round(imperial ? mpsToMph(windMps) : mpsToKmh(windMps), 1),
+    gust: round(imperial ? mpsToMph(gustMps) : mpsToKmh(gustMps), 1),
+    windUnit: imperial ? 'mph' : 'km/h',
     windDir: dir === null ? null : Math.round(dir),
     windCardinal: cardinal(dir),
 
@@ -173,6 +180,9 @@ export function toForecastViewModel(payload, cfg) {
     units: imperial ? 'imperial' : 'metric',
     tempUnit: imperial ? '\u00b0F' : '\u00b0C',
     days: daily.slice(0, 2).map((day) => ({
+      // Epoch seconds of the day's local midnight at the station: the page uses
+      // it to decide whether "Today" is still true here.
+      start: num(day.day_start_local),
       high: convert(day.air_temp_high),
       low: convert(day.air_temp_low),
       precip: num(day.precip_probability),
@@ -201,7 +211,8 @@ export function comfortLabel(vm) {
   if (tF >= 95 || tF <= 15) return 'extreme'
   if (tF >= 85 && vm.humidity !== null && vm.humidity >= 60) return 'muggy'
   if (tF <= 35 && vm.wind !== null) {
-    const mph = vm.units === 'imperial' ? vm.wind : mpsToMph(vm.wind)
+    // vm.wind is already in the configured unit: mph, or km/h for metric.
+    const mph = vm.units === 'imperial' ? vm.wind : vm.wind / KMH_PER_MPH
     if (mph >= 12) return 'bitterWind'
   }
   if (tF >= 60 && tF <= 82 && vm.rainLastHour === 0) return 'pleasant'

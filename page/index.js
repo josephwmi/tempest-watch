@@ -5,7 +5,8 @@ import { getDeviceInfo, SCREEN_SHAPE_SQUARE } from '@zos/device'
 import { onGesture, offGesture, GESTURE_LEFT, GESTURE_RIGHT } from '@zos/interaction'
 import { gettext } from 'i18n'
 
-import { AUTO_REFRESH_MS, ERR, isConfigured, normalizeConfig } from '../utils/constants'
+import { AUTO_REFRESH_MS, ERR, STALE_AFTER_S, isConfigured, normalizeConfig } from '../utils/constants'
+import { saveLastReading } from '../utils/watchstore'
 
 import { PAGE, PAGES, describePage, pageWidgets, PAGE_WIDGETS } from './content'
 import { computeLayout, dotX } from './metrics'
@@ -30,9 +31,6 @@ const COLOR_BTN = 0x1b2430
 
 // How often the "2m ago" line is recomputed while the app is open.
 const AGE_TICK_MS = 30000
-// A reading older than this is labelled stale even when nothing failed: Tempest
-// reports about once a minute, so this much silence means something is wrong.
-const STALE_AFTER_S = 15 * 60
 // The side service can stop answering without ever rejecting: a fetch that never
 // settles, or a phone that walked away. Past this the page gives up instead of
 // waiting on a reply that cannot arrive.
@@ -324,9 +322,14 @@ Page(
     onCall(req) {
       const params = (req && req.params) || {}
       if (params.config) {
-        this.state.config = normalizeConfig(params.config)
+        const before = this.state.config
+        const next = normalizeConfig(params.config)
+        this.state.config = next
         this.paintStatus()
         this.scheduleAutoRefresh()
+        // Every number on screen is in the old units, so a change on the phone is
+        // refetched now rather than shown as °F under a metric setting.
+        if (before && before.units !== next.units && isConfigured(next)) this.load(true)
       }
       if (params.ok !== undefined) this.applyResult(params)
     },
@@ -380,6 +383,8 @@ Page(
         this.state.view = params
         this.state.error = null
         this.state.stale = false
+        // The shortcut card has no connection of its own: it draws this later.
+        saveLastReading(params)
         this.paintView()
         this.paintSupport()
       } else {

@@ -22,6 +22,7 @@ const readmePath = path.join(ROOT, 'README.md')
 const previewPath = path.join(ROOT, 'docs/app-preview.html')
 const pkgPath = path.join(ROOT, 'package.json')
 const lockPath = path.join(ROOT, 'package-lock.json')
+const changelogPath = path.join(ROOT, 'CHANGELOG.md')
 
 const releaseLink = `https://github.com/josephwmi/tempest-watch/releases/tag/${tag}`
 const assetLink = `https://github.com/josephwmi/tempest-watch/releases/download/${tag}/tempest-watch-balance2.zab`
@@ -67,6 +68,15 @@ function check() {
 
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   if (pkg.version !== version) problems.push(`package.json is ${pkg.version}, app.json is ${version}`)
+
+  // The newest changelog entry is the release being cut. --write cannot invent
+  // the words, so this one only ever reports.
+  const changelog = fs.readFileSync(changelogPath, 'utf8')
+  const top = changelog.match(/^## (.+)$/m)
+  if (!top) problems.push('CHANGELOG.md has no "## <version>" entry')
+  else if (top[1].trim() !== version) {
+    problems.push(`CHANGELOG.md starts at ${top[1].trim()}, app.json is ${version}`)
+  }
 
   const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
   if (lock.version !== version) {
@@ -115,6 +125,6 @@ if (problems.length) {
   process.exit(1)
 }
 
-console.log(`README, install guides, preview page, package.json and package-lock.json match app.json: ${version}`)
+console.log(`README, install guides, preview page, changelog, package.json and package-lock.json match app.json: ${version}`)
 console.log(`  release: ${releaseLink}`)
 console.log(`  package: ${assetLink}`)

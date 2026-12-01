@@ -1,0 +1,19 @@
+# The Actions are pinned to full commit SHAs, so they only move when this opens
+# a pull request. Both ecosystems are updated weekly.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps

@@ -117,7 +117,7 @@ If your hosting gives you a link with query parameters or a share token, use the
 3. **Personal access token** — required. Create one at tempestwx.com › Settings ›
    Data Authorizations › Create Token. Tempest refuses every request without a
    token, so the watch shows "No access token set" until you enter one.
-4. **Units** — imperial (F, mph, inHg, in) or metric (C, m/s, hPa, mm).
+4. **Units** — imperial (F, mph, inHg, in) or metric (C, km/h, hPa, mm).
 5. Tap **Test connection**. It should answer with your station name and a live
    reading, e.g. *Connected: Backyard — 28°C, 78% RH*.
    - "Station ID was not found" → check the digits.

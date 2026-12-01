@@ -126,8 +126,9 @@ test('metric units are passed through', async () => {
   const vm = fmt.toViewModel(SAMPLE, METRIC)
   assert.equal(vm.temp, 28)
   assert.equal(vm.tempUnit, '\u00b0C')
-  assert.equal(vm.wind, 0.5)
-  assert.equal(vm.windUnit, 'm/s')
+  // Metric wind is shown in km/h (0.5 m/s), not the API's m/s.
+  assert.equal(vm.wind, 1.8)
+  assert.equal(vm.windUnit, 'km/h')
   assert.equal(vm.pressure, 1014.8)
   assert.equal(vm.pressureUnit, 'hPa')
   assert.equal(vm.rainDay, 2.54)
@@ -361,6 +362,18 @@ test('page 5: today and tomorrow from the forecast', async () => {
   assert.equal(d.small, 'Tomorrow 72\u00b0 / 55\u00b0  \u00b7  20%')
 })
 
+test('page 5: a station in another day does not claim "Today"', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const forecast = fmt.toForecastViewModel(FORECAST, IMPERIAL)
+  // Three days past the fixture's first day: its "today" is long gone.
+  const d = content.describePage(content.PAGE.FORECAST, vm, {
+    t, nowMs: (1654700000 + 3 * 86400) * 1000, forecast
+  })
+  assert.equal(d.mid, 'Partly cloudy  \u00b7  10%')
+  assert.equal(d.small, '72\u00b0 / 55\u00b0  \u00b7  20%')
+})
+
 test('page 5: no forecast yet says so instead of showing blanks', async () => {
   const { fmt, content } = await pageContext()
   const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
@@ -368,6 +381,17 @@ test('page 5: no forecast yet says so instead of showing blanks', async () => {
   assert.equal(d.big, '--')
   assert.equal(d.mid, 'No forecast yet.')
   assert.equal(d.small, 'Tap refresh to fetch.')
+})
+
+test('shortcut card: the last reading and its age', async () => {
+  const lr = await loadTree('utils/lastreading.js', ['utils'])
+  const snap = lr.snapshotOf({ temp: 23.6, tempUnit: '\u00b0C', updatedAt: 1000 })
+  const lines = lr.readingLines(snap, (1000 + 120) * 1000)
+  assert.equal(lines.big, '24\u00b0C')
+  assert.equal(lines.small, '2m ago')
+  assert.equal(lines.stale, false)
+  assert.equal(lr.readingLines(snap, (1000 + 3600) * 1000).stale, true)
+  assert.deepEqual(lr.readingLines(null, 0), { big: '--', small: '', stale: false })
 })
 
 test('page 1: an unnamed station falls back to its id', async () => {
@@ -526,6 +550,18 @@ async function loadPage() {
     'export const SCREEN_SHAPE_SQUARE = 2')
 
   pkg('@zos/interaction', 'index.js')
+  pkg('@zos/storage', 'index.js')
+  put('node_modules/@zos/storage/index.js', [
+    'const store = new Map()',
+    'export class LocalStorage {',
+    '  setItem(k, v) { store.set(k, v) }',
+    '  getItem(k, d) { return store.has(k) ? store.get(k) : d }',
+    '  removeItem(k) { return store.delete(k) }',
+    '  clear() { store.clear() }',
+    '}',
+    'export const localStorage = new LocalStorage()'
+  ].join('\n'))
+
   put('node_modules/@zos/interaction/index.js', [
     'export function onGesture() {}',
     'export function offGesture() {}',
@@ -688,7 +724,7 @@ test('side service: a timeout is reported as a timeout, not as no signal', async
   })
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
   const view = { stationId: '12345', temp: 20 }
-  globalThis.__store.set('tempestCache', JSON.stringify({ stationId: '12345', fetchedAt: 1, view }))
+  globalThis.__store.set('tempestCache', JSON.stringify({ stationId: '12345', units: 'metric', fetchedAt: 1, view }))
   const data = await ask('GET_WEATHER', { force: true })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'TIMEOUT')
@@ -706,6 +742,29 @@ test('side service: a fetch that never settles is cut off by the deadline', asyn
   assert.equal(data.ok, false)
   assert.equal(data.error, 'TIMEOUT')
   assert.match(data.message, /did not answer in time/i)
+})
+
+test('side service: a units change is not served from the old cache', async () => {
+  let calls = 0
+  await loadSideService(async () => {
+    calls++
+    return { status: 200, body: JSON.stringify(SAMPLE) }
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'imperial' }))
+  const first = await ask('GET_WEATHER', { force: true })
+  assert.equal(first.units, 'imperial')
+
+  const again = await ask('GET_WEATHER', {})
+  assert.equal(again.cached, true, 'the same units are served from the cache')
+  assert.equal(calls, 1)
+
+  // The cached view is in °F: after a switch to metric it must be fetched again.
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
+  const metric = await ask('GET_WEATHER', {})
+  assert.equal(metric.cached, undefined, 'the old units are not reused')
+  assert.equal(metric.units, 'metric')
+  assert.equal(metric.temp, 28)
+  assert.equal(calls, 2)
 })
 
 test('side service: a dropped connection is a network error', async () => {
@@ -749,9 +808,10 @@ test('side service: FETCH_FORECAST keeps the last forecast when Tempest fails', 
   await loadSideService(async () => {
     throw new Error('timeout')
   })
-  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
   globalThis.__store.set('tempestForecastCache', JSON.stringify({
     stationId: '12345',
+    units: 'metric',
     fetchedAt: 1,
     view: { units: 'metric', days: [{ high: 20, low: 10, precip: 0, conditions: 'Clear' }] }
   }))
@@ -1098,6 +1158,14 @@ test('app.json: version code and name are consistent, and package.json agrees', 
   const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'))
   assert.equal(lock.version, app.app.version.name, 'package-lock.json drifts from app.json')
   assert.equal(lock.packages[''].version, app.app.version.name, 'package-lock.json root package drifts from app.json')
+})
+
+test('CHANGELOG: the newest entry is the version being released', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
+  const top = log.match(/^## (.+)$/m)
+  assert.ok(top, 'CHANGELOG.md has an entry')
+  assert.equal(top[1].trim(), app.app.version.name, 'the first changelog entry is the current version')
 })
 
 test('package.json: the declared licence has a file', () => {

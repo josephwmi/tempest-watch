@@ -20,7 +20,7 @@ msgid "unitsImperial"
 msgstr "Imperial (F, mph, inHg, in)"
 
 msgid "unitsMetric"
-msgstr "Metric (C, m/s, hPa, mm)"
+msgstr "Metric (C, km/h, hPa, mm)"
 
 msgid "autoRefresh"
 msgstr "Refresh while open"

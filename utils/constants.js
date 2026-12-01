@@ -16,7 +16,7 @@ export const PENDING_RESULT_KEY = 'tempestPendingResult'
 export const DEFAULT_CONFIG = {
   stationId: '',
   token: '',
-  units: 'imperial', // 'imperial' (F, mph, inHg, in) or 'metric' (C, m/s, hPa, mm)
+  units: 'imperial', // 'imperial' (F, mph, inHg, in) or 'metric' (C, km/h, hPa, mm)
   autoRefresh: true // refetch while the watch app is open
 }
 
@@ -24,6 +24,10 @@ export const API_HOST = 'https://swd.weatherflow.com/swd/rest/observations/stati
 // https://apidocs.tempestwx.com/reference/get_better-forecast
 // -> { forecast: { daily: [...], hourly: [...] }, units: {...} }
 export const FORECAST_URL = 'https://swd.weatherflow.com/swd/rest/better_forecast'
+
+// A reading older than this is treated as stale by the page and the shortcut
+// card: Tempest reports about once a minute, so this much silence means trouble.
+export const STALE_AFTER_S = 15 * 60
 
 // The phone caches a reading for a minute, a forecast for half an hour.
 export const CACHE_TTL_MS = 60000

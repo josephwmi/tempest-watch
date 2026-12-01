@@ -130,6 +130,25 @@ function precipSuffix(day) {
   return SEP + day.precip + '%'
 }
 
+// "Today" is only true while the station's own day is still running. A watch in
+// another timezone can be a day off, and then the label is left out rather than
+// lying about which day the numbers belong to.
+function dayIsToday(day, opts) {
+  if (!day || !day.start) return true
+  const now = opts && opts.nowMs
+  if (!now) return true
+  const nowSec = now / 1000
+  return nowSec >= day.start && nowSec < day.start + 86400
+}
+
+// The second day is "Tomorrow" only if it starts exactly one day after a day
+// that is still today.
+function dayIsTomorrow(day, first, opts) {
+  if (!day || !day.start || !first || !first.start) return true
+  if (!dayIsToday(first, opts)) return false
+  return Math.round((day.start - first.start) / 86400) === 1
+}
+
 // Text for one page. Returns only the fields that page draws: `title` and
 // `cond` always, then `temp`/`feels` or `big`/`mid`/`small`.
 export function describePage(page, vm, opts) {
@@ -181,10 +200,14 @@ export function describePage(page, vm, opts) {
         break
       }
       const unit = (opts && opts.forecast && opts.forecast.tempUnit) || ''
+      const midParts = []
+      if (dayIsToday(today, opts)) midParts.push(t('today'))
+      if (today.conditions) midParts.push(today.conditions)
       out.big = rangeText(today, unit)
-      out.mid = t('today') + (today.conditions ? SEP + today.conditions : '') + precipSuffix(today)
-      out.small = days[1]
-        ? t('tomorrow') + ' ' + rangeText(days[1]) + precipSuffix(days[1])
+      out.mid = midParts.join(SEP) + precipSuffix(today)
+      const next = days[1]
+      out.small = next
+        ? (dayIsTomorrow(next, today, opts) ? t('tomorrow') + ' ' : '') + rangeText(next) + precipSuffix(next)
         : ''
       break
     }
