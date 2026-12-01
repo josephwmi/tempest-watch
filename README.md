@@ -70,6 +70,22 @@ numbers and words on that page are what the watch would show for its sample
 payload; edit the screen words there, never by hand. `npm run check` fails when
 they no longer match.
 
+## Shortcut card
+
+The card on the negative screen (`app-widget/index.js`) shows the last temperature
+and how long ago it arrived, turning the age amber once the reading is more than
+fifteen minutes old; tapping anywhere on the card opens the app.
+
+A card has no connection of its own, so it draws the watch app's saved last
+reading rather than fetching one: after every successful update the page stores a
+small snapshot (`page/index.js` → `utils/watchstore.js`), and the card formats it
+with the same `utils/lastreading.js` helpers. Before the app has run once, the
+card says `--`.
+
+Saving that snapshot needs the `device:os.local_storage` permission (already
+declared in `app.json`); without it the write is skipped and the card stays at
+`--` rather than the app failing.
+
 ## Install in one tap on the watch
 
 The package is published as a public GitHub release, so there is nothing to host:
