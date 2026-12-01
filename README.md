@@ -183,6 +183,22 @@ than trusting these words: it updates this README, both install guides and
 newest changelog entry, have drifted again. `.github/dependabot.yml` keeps the
 pinned Actions and npm dependencies current with a weekly pull request.
 
+### Cutting a release
+
+Publishing needs no token anywhere but the workflow itself; either way runs the
+tests, `npm run check` and the build, then attaches the `.zab` as
+`tempest-watch-balance2.zab`:
+
+- **Run the Release workflow by hand** — Actions › Release › Run workflow, on
+  `main` (the job only starts there). It reads the version from `app.json` and
+  creates the `vX.Y.Z` tag itself.
+- **Push the tag** — `git tag vX.Y.Z && git push origin vX.Y.Z`. The workflow
+  refuses a tag that disagrees with `app.json`, so commit a bump first.
+
+The download links in this README and both install guides return 404 until one of
+those has run. An existing release is not overwritten: delete it on GitHub first,
+otherwise publish a new version.
+
 ## Support screen
 
 The sixth and last screen is a static thank-you that reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.
