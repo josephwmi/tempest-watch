@@ -64,6 +64,13 @@ function check() {
         problems.push(`${path.relative(ROOT, file)} points at ${ref}, not ${tag}`)
       }
     }
+    // The built package's file name carries the version too.
+    const names = src.match(/1138029-Tempest-\d+\.\d+\.\d+-/g) || []
+    for (const name of names) {
+      if (name !== `1138029-Tempest-${version}-`) {
+        problems.push(`${path.relative(ROOT, file)} names ${name}, not 1138029-Tempest-${version}-`)
+      }
+    }
   }
 
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
@@ -99,6 +106,7 @@ function write() {
     src = src.replace(/version \d+\.\d+\.\d+\./g, `version ${version}.`)
     src = src.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
     src = src.replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
+    src = src.replace(/1138029-Tempest-\d+\.\d+\.\d+-/g, `1138029-Tempest-${version}-`)
     fs.writeFileSync(file, src)
   }
 

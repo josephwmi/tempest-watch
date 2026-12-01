@@ -3,6 +3,19 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.6.0
+
+- A shortcut card shows the last reading on the negative screen; tapping it opens
+  the app.
+- Metric wind is shown in km/h rather than the API's m/s.
+- "Today" and "Tomorrow" appear only when the station's own day still matches;
+  otherwise the forecast keeps its numbers without the label.
+- A cached reading is only reused in the units it was fetched in, and switching
+  units on the phone refetches immediately instead of showing the old unit's
+  numbers for up to half an hour.
+- The six screens in `docs/app-preview.html` are generated from the app's own
+  text, and the changelog and the pinned dependencies are checked.
+
 ## 2.5.0
 
 - A refresh that fails keeps the last reading on screen: the header turns amber
@@ -12,13 +25,6 @@ newest entry here is not the version in `app.json`.
   seconds on the phone, so the refresh button and auto refresh keep working
   instead of freezing until the app is reopened.
 - The forecast screen names its unit, so changing units cannot leave it unclear.
-- Metric wind is shown in km/h rather than the API's m/s.
-- "Today" and "Tomorrow" appear only when the station's own day still matches;
-  otherwise the forecast keeps its numbers without the label.
-- Switching units on the phone refetches immediately, instead of showing the old
-  unit's numbers from the cache for up to half an hour.
-- A shortcut card shows the last reading on the negative screen; tapping it opens
-  the app.
 - The settings page stops polling for a connection-check answer when it closes.
 
 ## 2.1.0

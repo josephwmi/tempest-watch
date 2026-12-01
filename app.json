@@ -5,8 +5,8 @@
     "appName": "Tempest",
     "appType": "app",
     "version": {
-      "code": 15,
-      "name": "2.5.0"
+      "code": 16,
+      "name": "2.6.0"
     },
     "icon": "icon-256.png",
     "vender": "tempest-watch",
