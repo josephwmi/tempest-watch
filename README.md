@@ -1,7 +1,7 @@
 # Tempest for Zepp OS (Amazfit)
 
-[![version](https://img.shields.io/badge/version-2.1.0-0d7ea8)](#)
-[![release](https://img.shields.io/badge/release-v2.1.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
+[![version](https://img.shields.io/badge/version-2.5.0-0d7ea8)](#)
+[![release](https://img.shields.io/badge/release-v2.5.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
 [![platform](https://img.shields.io/badge/Zepp%20OS-API%203.0%2B%20round%20%26%20square-4dd0e1)](#)
 
 A watch app that shows live conditions from your own **WeatherFlow Tempest**
@@ -65,8 +65,8 @@ text in its own font.)*
 
 The package is published as a public GitHub release, so there is nothing to host:
 
-- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.1.0>
-- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.1.0/tempest-watch-balance2.zab>
+- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.5.0>
+- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.5.0/tempest-watch-balance2.zab>
 - QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
   `docs/install-qr.png`, which is not committed because it is generated on demand.
 
@@ -101,7 +101,7 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 ```bash
 npm install
 npm test          # mapping, side service, settings relay, access token, layout on every screen size, icons
-npx zeus build    # writes dist/1138029-Tempest-2.1.0-<timestamp>.zab
+npx zeus build    # writes dist/1138029-Tempest-2.5.0-<timestamp>.zab
 ```
 
 App icon: a sun and a cloud on Tempest purple (#512B59), clipped to a circle with a
@@ -163,7 +163,7 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 
 ## Version and release
 
-Current version: **2.1.0** (`app.version` in `app.json`).
+Current version: **2.5.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, bump `app.version.code` and `app.version.name` in
