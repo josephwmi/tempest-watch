@@ -21,11 +21,12 @@ jobs:
     steps:
       # The token is only for the final gh step: do not leave it in .git/config
       # where npm install, the tests or the build could pick it up.
-      - uses: actions/checkout@v4
+      # Actions are pinned to full commit SHAs: a retagged v4 cannot change what runs.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
