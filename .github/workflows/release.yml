@@ -1,0 +1,94 @@
+name: Release
+
+# Pushing a v* tag publishes that version; running it from the Actions tab does
+# the same for the version in app.json, creating the tag, so a release never
+# depends on anyone having a token to hand.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      # A tag that disagrees with app.json would publish a package whose version
+      # does not match the release it is attached to.
+      - name: Work out the version to publish
+        id: version
+        run: |
+          set -e
+          version=$(node -p "require('./app.json').app.version.name")
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            tag="$GITHUB_REF_NAME"
+            if [ "v$version" != "$tag" ]; then
+              echo "::error::tag $tag does not match app.json ($version)"
+              exit 1
+            fi
+          else
+            tag="v$version"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publishing $tag"
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Version and release links agree with app.json
+        run: npm run check
+
+      - name: Build the watch package
+        run: npx zeus build
+
+      # The download links in the README and the install guides point at this
+      # exact filename, not at the timestamped one zeus writes.
+      - name: Rename the package to the released filename
+        run: |
+          set -e
+          count=$(ls dist/*.zab | wc -l)
+          if [ "$count" != "1" ]; then
+            echo "::error::expected one .zab in dist/, found $count"
+            exit 1
+          fi
+          cp dist/*.zab tempest-watch-balance2.zab
+          ls -l tempest-watch-balance2.zab
+
+      - name: Create the release and attach the package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          tag="${{ steps.version.outputs.tag }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::release $tag already exists"
+            exit 1
+          fi
+          gh release create "$tag" tempest-watch-balance2.zab \
+            --title "Tempest $tag (round and square watches)" \
+            --generate-notes
+
+      # The exact URL the README and the install guides use, so a release that
+      # uploaded under the wrong name fails here instead of 404ing for users.
+      - name: Check the documented download link
+        run: |
+          set -e
+          tag="${{ steps.version.outputs.tag }}"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/tempest-watch-balance2.zab"
+          echo "checking $url"
+          code=$(curl -sL -o /dev/null -w '%{http_code}' "$url")
+          echo "download: $code"
+          [ "$code" = "200" ] || { echo "::error::documented link answered $code"; exit 1; }
