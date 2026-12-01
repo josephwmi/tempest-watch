@@ -4,12 +4,15 @@ import {
   PENDING_KEY,
   PENDING_RESULT_KEY,
   SETTINGS_KEY,
+  STATIONS_REQUEST_KEY,
+  STATIONS_RESULT_KEY,
   extractStationId,
   hasToken,
   isConfigured,
   normalizeConfig
 } from '../utils/constants'
 import { isAnswer, packRequest, parse } from '../utils/pending'
+import { isStationsAnswer, packStationsRequest } from '../utils/stations'
 
 const card = {
   padding: '14px 16px',
@@ -101,8 +104,43 @@ function render(page) {
             page.rerender()
           }
         })
+      ]      ),
+      Text({ style: hint }, [gettext('whereToFind')]),
+      // A token can read more than one station, so offer the list instead of
+      // asking the user to find an ID on the website.
+      View({ style: { marginTop: '12px' } }, [
+        Button({
+          label: gettext('listStations'),
+          style: {
+            fontSize: '14px',
+            borderRadius: '22px',
+            background: '#0d7ea8',
+            color: 'white',
+            width: '100%'
+          },
+          onClick: () => page.loadStations()
+        })
       ]),
-      Text({ style: hint }, [gettext('whereToFind')])
+      page.state.stations.length > 0
+        ? View({ style: { marginTop: '10px' } }, [
+            Select({
+              label: gettext('pickStation'),
+              value: cfg.stationId,
+              options: page.state.stations.map((station) => ({
+                name: station.name,
+                value: station.id
+              })),
+              onChange: (val) => {
+                page.state.cfg = normalizeConfig(
+                  Object.assign({}, page.state.cfg, { stationId: extractStationId(val) })
+                )
+                storeCfg(props, page.state.cfg)
+                page.rerender()
+              }
+            })
+          ])
+        : null,
+      page.state.stationsNote ? Text({ style: hint }, [page.state.stationsNote]) : null
     ]),
     View({ style: card }, [
       Select({
@@ -180,6 +218,9 @@ AppSettingsPage({
     testOk: false,
     testResult: '',
     requestAt: 0,
+    stations: [],
+    stationsAt: 0,
+    stationsNote: '',
     watchTimer: null,
     pollTimer: null
   },
@@ -245,7 +286,10 @@ AppSettingsPage({
   startPolling() {
     if (typeof setInterval !== 'function') return
     this.stopPolling()
-    this.state.pollTimer = setInterval(() => this.readAnswer(), POLL_MS)
+    this.state.pollTimer = setInterval(() => {
+      this.readAnswer()
+      this.readStations()
+    }, POLL_MS)
   },
 
   // A quick check of the station, run on the phone by the side service.
@@ -306,6 +350,70 @@ AppSettingsPage({
     }
   },
 
+  // Ask the side service for the stations this token can read. Same two routes
+  // as the connection test: the direct channel when it exists, and a request
+  // parked in storage that the watch app answers on its next open.
+  loadStations() {
+    if (!this.state.props) return
+    if (!hasToken(this.state.cfg)) {
+      this.state.stationsNote = gettext('enterTokenFirst')
+      this.rerender()
+      return
+    }
+
+    const request = packStationsRequest()
+    this.state.stationsAt = request.at
+    this.state.stationsNote = gettext('stationsAsking')
+    try {
+      this.state.props.settingsStorage.setItem(STATIONS_REQUEST_KEY, JSON.stringify(request))
+      this.state.props.settingsStorage.setItem(STATIONS_RESULT_KEY, '')
+    } catch (e) {
+      // if this fails the direct channel below is the only way left
+    }
+    this.rerender()
+
+    try {
+      if (this.state.props.messageBuilder) {
+        this.state.props.messageBuilder
+          .call({ method: 'LIST_STATIONS', params: {} })
+          .then((res) => {
+            const r = (res && res.result) || {}
+            if (r.ok && Array.isArray(r.stations)) {
+              this.showStations(r.stations)
+            } else if (r.message) {
+              this.state.stationsNote = r.message
+              this.rerender()
+            }
+          })
+          .catch(() => {})
+      }
+    } catch (e) {
+      // No channel on this Zepp app version; the watch route above still works.
+    }
+  },
+
+  showStations(stations) {
+    this.state.stations = stations
+    this.state.stationsNote = stations.length === 1
+      ? gettext('oneStation')
+      : gettext('pickStationHint')
+    this.rerender()
+  },
+
+  // A list the watch fetched while this page was waiting.
+  readStations() {
+    if (!this.state.props) return
+    const answer = readStorage(this.state.props, STATIONS_RESULT_KEY)
+    if (!isStationsAnswer(answer)) return
+    if (this.state.stationsAt && answer.at < this.state.stationsAt) return
+    try {
+      this.state.props.settingsStorage.setItem(STATIONS_RESULT_KEY, '')
+    } catch (e) {
+      // the freshness check above still prevents a repeat
+    }
+    this.showStations(answer.stations)
+  },
+
   // Fired when the side service pushes a fresh result for the watch.
   onMessage(msg) {
     if (msg && msg.method === 'TEST_RESULT') this.finish(msg.params)
@@ -323,6 +431,7 @@ AppSettingsPage({
     this.state.cfg = readCfg(props)
     // A result the watch app collected while the settings page was closed.
     this.readAnswer()
+    this.readStations()
     this.startPolling()
     return render(this)
   }

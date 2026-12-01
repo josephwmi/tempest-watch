@@ -9,6 +9,12 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+    # One PR for the weekly action bumps: they are reviewed together anyway,
+    # and the SHAs in the workflows then move in one commit.
+    groups:
+      actions:
+        patterns:
+          - '*'
 
   - package-ecosystem: npm
     directory: /
@@ -17,3 +23,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: deps
+    # The three Zepp packages are released together and tested together here,
+    # so they arrive as one PR instead of three that have to be merged in step.
+    groups:
+      zeppos:
+        patterns:
+          - '@zeppos/*'
+      dev:
+        dependency-type: development
+        exclude-patterns:
+          - '@zeppos/*'

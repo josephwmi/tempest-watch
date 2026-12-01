@@ -3,10 +3,10 @@
 //   node scripts/release-tag.cjs
 //
 // Reads the GitHub Actions environment (GITHUB_EVENT_NAME, GITHUB_REF_TYPE,
-// GITHUB_REF_NAME), asks gh whether that release already exists, writes
-// `tag=` and `exists=` to $GITHUB_OUTPUT, and exits 1 with a ::error:: line
-// when the run must not publish. This lives here rather than in the workflow's
-// shell so the cases below are unit tested by `npm test`, not only by a run.
+// GITHUB_REF_NAME), asks gh whether that release already exists and what the
+// last one was, writes `tag=` and `exists=` to $GITHUB_OUTPUT, and exits 1 with
+// a ::error:: line when the run must not publish. This lives here rather than in
+// the workflow's shell so the cases below are unit tested by `npm test`.
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
@@ -18,9 +18,12 @@ const ROOT = path.join(__dirname, '..')
 //
 // A pushed tag that finds its release already there is a real mistake. A push
 // to main that finds it is just a push without a version bump, so it skips
-// instead of failing. `releaseExists(tag)` is injected so this can be tested
-// without gh.
-function planRelease(trigger, releaseExists) {
+// instead of failing.
+//
+// A new release must also carry a version code above the last one: the watch
+// app store keys on it, so a package with an equal or lower code never installs
+// as an update. Both lookups are injected so this can be tested without gh.
+function planRelease(trigger, releaseExists, previousRelease) {
   const fromTag = trigger.event === 'push' && trigger.refType === 'tag'
   const tag = fromTag ? trigger.refName : 'v' + trigger.version
 
@@ -30,20 +33,80 @@ function planRelease(trigger, releaseExists) {
 
   const exists = !!releaseExists(tag)
   if (fromTag && exists) return { error: 'release ' + tag + ' already exists', tag: tag }
-  return { tag: tag, exists: exists }
+  if (exists) return { tag: tag, exists: true }
+
+  // Looked up only when something will actually be published, so a skipped
+  // push to main costs one gh call instead of two.
+  const previous = typeof previousRelease === 'function' ? previousRelease() : previousRelease
+  const code = Number(trigger.code)
+  const previousCode = previous ? Number(previous.code) : NaN
+  if (isFinite(code) && isFinite(previousCode) && code <= previousCode) {
+    return {
+      error:
+        'version code ' + code + ' is not newer than ' + previousCode +
+        ' in ' + previous.tag + ': bump app.version.code',
+      tag: tag
+    }
+  }
+
+  return { tag: tag, exists: false }
+}
+
+function appVersion() {
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).app
+  return { name: app.version.name, code: app.version.code }
+}
+
+// The newest published release, and the version code inside its app.json. Any
+// failure reads as "no previous release": an API hiccup must not block a
+// publish, and the check is still covered by the unit tests.
+function previousRelease(repo) {
+  const list = spawnSync('gh', ['release', 'list', '--limit', '1', '--json', 'tagName'], {
+    encoding: 'utf8'
+  })
+  if (list.status !== 0 || !list.stdout) return null
+  let tag = ''
+  try {
+    const releases = JSON.parse(list.stdout)
+    tag = (releases[0] && releases[0].tagName) || ''
+  } catch (e) {
+    return null
+  }
+  if (!tag || !repo) return null
+
+  const raw = spawnSync(
+    'gh',
+    ['api', 'repos/' + repo + '/contents/app.json?ref=' + tag, '-H', 'Accept: application/vnd.github.raw'],
+    { encoding: 'utf8' }
+  )
+  if (raw.status !== 0 || !raw.stdout) return null
+  try {
+    const previous = JSON.parse(raw.stdout).app.version
+    return { tag: tag, code: previous.code }
+  } catch (e) {
+    return null
+  }
 }
 
 function main() {
+  const version = appVersion()
   const trigger = {
     event: process.env.GITHUB_EVENT_NAME || '',
     refType: process.env.GITHUB_REF_TYPE || '',
     refName: process.env.GITHUB_REF_NAME || '',
-    version: JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).app.version.name
+    version: version.name,
+    code: version.code
   }
 
-  const result = planRelease(trigger, function (tag) {
-    return spawnSync('gh', ['release', 'view', tag], { stdio: 'ignore' }).status === 0
-  })
+  const result = planRelease(
+    trigger,
+    function (tag) {
+      return spawnSync('gh', ['release', 'view', tag], { stdio: 'ignore' }).status === 0
+    },
+    function () {
+      return previousRelease(process.env.GITHUB_REPOSITORY || '')
+    }
+  )
 
   if (result.error) {
     console.log('::error::' + result.error)
@@ -53,7 +116,7 @@ function main() {
   const output = process.env.GITHUB_OUTPUT
   if (output) fs.appendFileSync(output, 'tag=' + result.tag + '\nexists=' + result.exists + '\n')
   if (result.exists) console.log(result.tag + ' is already published: nothing to do')
-  else console.log('publishing ' + result.tag)
+  else console.log('publishing ' + result.tag + ' (code ' + trigger.code + ')')
 }
 
 module.exports = { planRelease }

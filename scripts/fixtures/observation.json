@@ -1,0 +1,35 @@
+{
+  "_comment": "Sanitised capture of GET /swd/rest/observations/station/<id>. Station id, name and token are not real; the observation fields are shaped exactly as Tempest sends them, so the mapper cannot start depending on a field the API does not have.",
+  "status": { "status_code": 0, "status_message": "SUCCESS" },
+  "station_id": 12345,
+  "station_name": "Backyard",
+  "station_units": {
+    "units_temp": "c",
+    "units_wind": "mps",
+    "units_pressure": "mb",
+    "units_precip": "mm",
+    "units_distance": "km"
+  },
+  "obs": [
+    {
+      "timestamp": 1764547200,
+      "air_temperature": 24.4,
+      "relative_humidity": 55,
+      "wind_avg": 3.4,
+      "wind_gust": 5.1,
+      "wind_direction": 180,
+      "sea_level_pressure": 1013.2,
+      "barometric_pressure": 1009.8,
+      "feels_like": 24.1,
+      "dew_point": 14.8,
+      "uv": 3.2,
+      "solar_radiation": 430,
+      "precip_accum_local_day": 0,
+      "precip_accum_last_1hr": 0,
+      "pressure_trend": "rising",
+      "lightning_strike_count_last_1hr": 0,
+      "lightning_strike_last_distance": null,
+      "lightning_strike_last_epoch": null
+    }
+  ]
+}

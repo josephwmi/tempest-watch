@@ -1,7 +1,7 @@
 # Tempest for Zepp OS (Amazfit)
 
-[![version](https://img.shields.io/badge/version-2.6.0-0d7ea8)](#)
-[![release](https://img.shields.io/badge/release-v2.6.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
+[![version](https://img.shields.io/badge/version-2.7.0-0d7ea8)](#)
+[![release](https://img.shields.io/badge/release-v2.7.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
 [![platform](https://img.shields.io/badge/Zepp%20OS-API%203.0%2B%20round%20%26%20square-4dd0e1)](#)
 
 A watch app that shows live conditions from your own **WeatherFlow Tempest**
@@ -11,7 +11,8 @@ gust, pressure and trend, UV, solar, rain today and lightning.
 - Watch UI: `page/index.js` (Zepp OS API_LEVEL 3.0+, `@zos/ui`) — runs on round and square Zepp OS watches; the layout comes from `page/metrics.js` and scales to the real screen size
 - Phone side service: `app-side/index.js` — all HTTP happens here, because the
   watch itself has no internet
-- Settings page: `setting/index.js` — where you enter the station ID and access token
+- Settings page: `setting/index.js` — the access token, the station (typed or picked
+  from the list your token can read), units and refresh
 - Mapping and unit conversion: `utils/format.js` (pure JS, unit tested)
 - Shortcut card: `app-widget/index.js` — the last reading on the negative screen;
   a card has no connection of its own, so it reads what the page stored
@@ -50,8 +51,8 @@ the way a back swipe does everywhere else in Zepp OS.
 | Page | Big number | Under it |
 |---|---|---|
 | 1 Temperature | current temp | feels-like + comfort word |
-| 2 Wind | average wind | direction (cardinal + degrees), gust |
-| 3 Air | humidity | dew point, pressure + trend |
+| 2 Wind | average wind + trend arrow | direction (cardinal + degrees), gust |
+| 3 Air | humidity | dew point, pressure + trend arrow |
 | 4 Sun & rain | UV index | rain today (+ last hour), lightning count/distance or solar |
 | 5 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low |
 | 6 Support | the thank-you note | |
@@ -59,6 +60,14 @@ the way a back swipe does everywhere else in Zepp OS.
 | Round watch | Square watch |
 |:---:|:---:|
 | <img src="docs/screenshots/screenshot-round-360.png" width="240" alt="Tempest temperature page on a round watch"> | <img src="docs/screenshots/screenshot-square-360.png" width="240" alt="Tempest temperature page on a square watch"> |
+
+The wind and pressure lines compare the two most recent readings and add an
+arrow: `↑` rising, `↓` falling, `→` unchanged within the unit's noise (1 km/h or
+0.5 mph of wind, 0.3 hPa or 0.01 inHg of pressure). The previous reading is the
+one saved for the shortcut card, so the arrows still work across app launches;
+a units change or a different station hides them instead of drawing a direction
+from numbers that are not comparable. Pressure falls back to Tempest's own
+"Rising / Falling / Steady" word until there is a second reading to compare.
 
 *(Page 1 with sample data, rendered at 360 x 360 from the app's own layout
 (`page/metrics.js`) by `python3 scripts/make-screenshots.py`. The watch draws the
@@ -90,8 +99,8 @@ declared in `app.json`); without it the write is skipped and the card stays at
 
 The package is published as a public GitHub release, so there is nothing to host:
 
-- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.6.0>
-- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.6.0/tempest-watch-balance2.zab>
+- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.7.0>
+- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.7.0/tempest-watch-balance2.zab>
 - QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
   `docs/install-qr.png`, which is not committed because it is generated on demand.
 
@@ -111,11 +120,14 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 ## Setup
 
 1. In the Zepp app: **Profile › your watch › App settings › Tempest**.
-2. **Station ID** — digits only, from tempestwx.com › Settings › Stations
-   (a pasted station URL also works; the app pulls the number out).
-3. **Personal access token (required)** — tempestwx.com › Settings › Data Authorizations › Create
+2. **Personal access token (required)** — tempestwx.com › Settings › Data Authorizations › Create
    Token. Tempest's API answers every request without a token with HTTP 401, so the
-   app fetches nothing until both the station ID and the token are set.
+   app fetches nothing until the token is set.
+3. **Station** — tap **List my stations** and pick from what your token can read,
+   or type the digits from tempestwx.com › Settings › Stations (a pasted station URL
+   also works; the app pulls the number out). The list is fetched by the phone's
+   side service, so if nothing appears, open Tempest on the watch once and the
+   answer lands in the settings page a second later.
 4. Pick **imperial** or **metric**, and whether the watch should refresh every
    five minutes while the app is open.
 5. Tap **Test connection** — it should come back with your station name and a
@@ -125,8 +137,8 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 
 ```bash
 npm install
-npm test          # mapping, side service, settings relay, access token, layout on every screen size, icons
-npx zeus build    # writes dist/1138029-Tempest-2.6.0-<timestamp>.zab
+npm test          # mapping, side service, station picker, release rules, layout on every screen size, icons
+npx zeus build    # writes dist/1138029-Tempest-2.7.0-<timestamp>.zab
 ```
 
 App icon: a sun and a cloud on Tempest purple (#512B59), clipped to a circle with a
@@ -188,7 +200,7 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 
 ## Version and release
 
-Current version: **2.6.0** (`app.version` in `app.json`).
+Current version: **2.7.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, bump `app.version.code` and `app.version.name` in
@@ -197,7 +209,10 @@ When you cut a new version, bump `app.version.code` and `app.version.name` in
 than trusting these words: it updates this README, both install guides and
 `package.json`, and `npm run check` (run by CI) fails if any of them, or the
 newest changelog entry, have drifted again. `.github/dependabot.yml` keeps the
-pinned Actions and npm dependencies current with a weekly pull request.
+pinned Actions and npm dependencies current with weekly, grouped pull requests.
+`npm test` also covers the release workflow's own rules (`scripts/release-tag.cjs`)
+and the API payloads the mapper reads (`scripts/fixtures/`), and a weekly
+**Links** run checks that the release downloads and tag links still resolve.
 
 ### Cutting a release
 
@@ -219,6 +234,19 @@ tests, `npm run check` and the build, then attaches the `.zab` as
 The download links in this README and both install guides return 404 until one of
 those has run. An existing release is not overwritten: delete it on GitHub first,
 otherwise publish a new version.
+
+What the workflow refuses, and why:
+
+- a version whose `app.version.code` is not above the previous release's — the
+  watch app store ignores a package with the same or a lower code, so it would
+  never install as an update;
+- a tag that disagrees with `app.json`, or one whose release already exists;
+- publishing from a tree it did not build: the tag is created with `--target`
+  pinned to the checked-out commit, and the run then verifies that the tag points
+  there and that the uploaded asset is `tempest-watch-balance2.zab`.
+
+Runs cannot race either: the job has a `release` concurrency group without
+cancellation, so a second run waits, re-checks, and skips if the first published.
 
 ## Support screen
 

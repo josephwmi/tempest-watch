@@ -3,6 +3,22 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.7.0
+
+- The wind and pressure lines carry a trend arrow comparing the last two
+  readings: up, down, or sideways when the change is too small to matter. A
+  units change or a different station hides the arrow rather than guessing.
+- The settings page can list the stations your token can read and set the
+  station from that list instead of typing its ID.
+- Two releases can no longer race each other: a second run waits, re-checks and
+  skips if the first one published.
+- A release is refused when `app.version.code` is not above the previous
+  release's, and the published tag is pinned to the commit that was built and
+  tested instead of whatever `main` is at that moment.
+- The release workflow's tag/skip rules are unit tested, the API payloads the
+  mapper reads are pinned by sanitised fixtures, and a weekly check fails when a
+  release download or tag link stops resolving.
+
 ## 2.6.0
 
 - A shortcut card shows the last reading on the negative screen; tapping it opens

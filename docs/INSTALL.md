@@ -14,7 +14,7 @@ the cable-free alternative.
 
 ## Step 0 — What you need
 
-- The built package: `tempest-watch/dist/1138029-Tempest-2.6.0-<timestamp>.zab`
+- The built package: `tempest-watch/dist/1138029-Tempest-2.7.0-<timestamp>.zab`
   (about 1.4 MB). Rebuild it any time with `npx zeus build`, and rename it to
   `tempest-watch-balance2.zab` when you upload it: the release asset keeps that
   name so old links and QR codes keep working.
@@ -63,7 +63,7 @@ If the watch is bridged to the developer tools, skip the QR entirely:
 cd tempest-watch
 npx zeus preview            # pushes the app over BLE for live testing
 # or, for the finished bundle:
-npx zeus install "dist/1138029-Tempest-2.6.0-<timestamp>.zab"
+npx zeus install "dist/1138029-Tempest-2.7.0-<timestamp>.zab"
 ```
 
 ---
@@ -73,10 +73,10 @@ npx zeus install "dist/1138029-Tempest-2.6.0-<timestamp>.zab"
 This app has a public home, so you do not need to host anything:
 
 - Repository: <https://github.com/josephwmi/tempest-watch>
-- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v2.6.0/tempest-watch-balance2.zab
+- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v2.7.0/tempest-watch-balance2.zab
 - QR code: **not kept in the repository** — it is generated, see below. Run the
   command once to write `docs/install-qr.png`, which encodes
-  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v2.6.0/tempest-watch-balance2.zab`
+  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v2.7.0/tempest-watch-balance2.zab`
 
 To make a QR for some other build or host:
 
@@ -112,11 +112,14 @@ If your hosting gives you a link with query parameters or a share token, use the
 ## Step 5 — Set your station
 
 1. **Zepp app › Profile › your watch › App settings › Tempest**.
-2. **Station ID** — the digits from tempestwx.com › Settings › Stations. (Pasting
-   the whole station URL works too; the app pulls the number out.)
-3. **Personal access token** — required. Create one at tempestwx.com › Settings ›
+2. **Personal access token** — required. Create one at tempestwx.com › Settings ›
    Data Authorizations › Create Token. Tempest refuses every request without a
    token, so the watch shows "No access token set" until you enter one.
+3. **Station** — tap **List my stations** and pick one, or type the digits from
+   tempestwx.com › Settings › Stations. (Pasting the whole station URL works too;
+   the app pulls the number out.) The list is fetched by the phone's side service:
+   if nothing appears, open Tempest on the watch once and the list arrives within a
+   few seconds.
 4. **Units** — imperial (F, mph, inHg, in) or metric (C, km/h, hPa, mm).
 5. Tap **Test connection**. It should answer with your station name and a live
    reading, e.g. *Connected: Backyard — 28°C, 78% RH*.

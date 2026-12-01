@@ -1,0 +1,28 @@
+name: Links
+
+# Release downloads and the tags the install guides point at can rot without a
+# code change: a replaced asset, a deleted tag. Nothing in the build notices, so
+# this checks the repository's own links once a week and on demand.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Check the repository's own links
+        run: node scripts/check-links.cjs

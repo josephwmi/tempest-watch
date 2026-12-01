@@ -10,6 +10,8 @@ import {
   PENDING_KEY,
   PENDING_RESULT_KEY,
   SETTINGS_KEY,
+  STATIONS_REQUEST_KEY,
+  STATIONS_RESULT_KEY,
   extractStationId,
   hasToken,
   isConfigured,
@@ -17,6 +19,12 @@ import {
 } from '../utils/constants'
 import { toForecastViewModel, toViewModel } from '../utils/format'
 import { packAnswer, parse, isRequest } from '../utils/pending'
+import {
+  isStationsRequest,
+  packStationsAnswer,
+  stationsUrl,
+  toStationList
+} from '../utils/stations'
 
 function readConfig() {
   const raw = settingsLib.getItem(SETTINGS_KEY)
@@ -316,6 +324,63 @@ function getConfig(res) {
   res(null, { config: readConfig() })
 }
 
+// Every station this token can read, for the picker on the settings page. Only
+// the token is needed: the station ID is what the user is choosing.
+function listStations(res) {
+  const cfg = readConfig()
+  if (!hasToken(cfg)) {
+    res(null, { ok: false, error: ERR.NO_TOKEN, message: 'Enter your personal access token first.' })
+    return
+  }
+  requestJson(stationsUrl(cfg.token), cfg).then(function (result) {
+    if (!result.ok) {
+      res(null, { ok: false, error: result.error, message: result.message })
+      return
+    }
+    const stations = toStationList(result.payload)
+    if (stations.length === 0) {
+      res(null, { ok: false, error: ERR.BAD_DATA, message: 'This token can read no stations.' })
+      return
+    }
+    res(null, { ok: true, stations: stations })
+  })
+}
+
+// The last reading a page drew, and the station list request, use the same
+// park-in-storage route because the settings page cannot call this service.
+function takePendingStations() {
+  let raw = null
+  try {
+    raw = settingsLib.getItem(STATIONS_REQUEST_KEY)
+  } catch (e) {
+    return null
+  }
+  const request = parse(raw)
+  removeStore(STATIONS_REQUEST_KEY)
+  if (!isStationsRequest(request)) return null
+  return request
+}
+
+function getPendingStations(res) {
+  const pending = takePendingStations()
+  if (!pending) {
+    res(null, { pending: false })
+    return
+  }
+  listStations(function (err, data) {
+    if (err) return
+    try {
+      settingsLib.setItem(
+        STATIONS_RESULT_KEY,
+        JSON.stringify(packStationsAnswer((data && data.stations) || []))
+      )
+    } catch (e) {
+      // the settings page will simply not see a list
+    }
+    res(null, { pending: true, result: data })
+  })
+}
+
 AppSideService(
   BaseSideService({
     onInit() {},
@@ -330,6 +395,10 @@ AppSideService(
         testConnection(res, req.params)
       } else if (req.method === 'GET_PENDING_TEST') {
         getPendingTest(res, this)
+      } else if (req.method === 'LIST_STATIONS') {
+        listStations(res)
+      } else if (req.method === 'GET_PENDING_STATIONS') {
+        getPendingStations(res)
       } else {
         res(null, { ok: false, error: ERR.NETWORK, message: 'Unknown request: ' + req.method })
       }

@@ -53,6 +53,10 @@ const COMFORT_MSG = {
 
 const TREND_MSG = { rising: 'trendRising', falling: 'trendFalling', steady: 'trendSteady' }
 
+// Arrows are the same in every language, so they are drawn as glyphs and not
+// passed through gettext.
+const TREND_ARROW = { rising: '\u2191', falling: '\u2193', steady: '\u2192' }
+
 const SEP = '  \u00b7  '
 
 function tr(opts) {
@@ -74,6 +78,10 @@ export function comfortText(opts, key) {
 
 export function trendText(opts, key) {
   return key ? tr(opts)(TREND_MSG[key] || key) : ''
+}
+
+export function trendArrow(key) {
+  return TREND_ARROW[key] || ''
 }
 
 export function titleText(opts, vm) {
@@ -169,6 +177,9 @@ export function describePage(page, vm, opts) {
     }
     case PAGE.WIND: {
       out.big = vm.wind === null ? '--' : vm.wind + ' ' + vm.windUnit
+      // An arrow only when there is a previous reading to compare with.
+      const windArrow = trendArrow(opts && opts.trends && opts.trends.wind)
+      if (windArrow) out.big += ' ' + windArrow
       out.mid = vm.windCardinal + (vm.windDir === null ? '' : SEP + vm.windDir + '\u00b0')
       out.small = t('gust') + ' ' + (vm.gust === null ? '--' : vm.gust + ' ' + vm.windUnit)
       break
@@ -177,7 +188,11 @@ export function describePage(page, vm, opts) {
       out.big = vm.humidity === null ? '--' : vm.humidity + '%'
       out.mid = t('dewPoint') + ' ' + (vm.dew === null ? '--' : Math.round(vm.dew) + vm.tempUnit)
       out.small = vm.pressure === null ? '--' : vm.pressure + ' ' + vm.pressureUnit
-      const trend = trendText(opts, vm.pressureTrend)
+      // The arrow comes from the last two readings, which is this watch's own
+      // short-term change; the station's word is the fallback when there is no
+      // earlier reading to compare with, so the two can never contradict.
+      const pressureArrow = trendArrow(opts && opts.trends && opts.trends.pressure)
+      const trend = pressureArrow || trendText(opts, vm.pressureTrend)
       if (trend) out.small += SEP + trend
       break
     }

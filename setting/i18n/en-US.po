@@ -10,6 +10,21 @@ msgstr "Station ID"
 msgid "token"
 msgstr "Personal access token (required)"
 
+msgid "listStations"
+msgstr "List my stations"
+
+msgid "pickStation"
+msgstr "Station"
+
+msgid "stationsAsking"
+msgstr "Looking for your stations. If nothing appears, open Tempest on the watch."
+
+msgid "pickStationHint"
+msgstr "Pick a station above, or type its ID."
+
+msgid "oneStation"
+msgstr "This token can read one station."
+
 msgid "whereToFind"
 msgstr "Find the ID at tempestwx.com > Settings > Stations. Create the token at tempestwx.com > Settings > Data Authorizations > Create Token. Tempest refuses every request without a token."
 

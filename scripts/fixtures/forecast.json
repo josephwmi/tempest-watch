@@ -1,0 +1,33 @@
+{
+  "_comment": "Sanitised capture of GET /swd/rest/better_forecast. The daily objects carry the fields the watch reads; anything else Tempest adds is ignored by the mapper.",
+  "status": { "status_code": 0, "status_message": "SUCCESS" },
+  "units": { "units_temp": "c", "units_wind": "mps", "units_precip": "mm" },
+  "forecast": {
+    "daily": [
+      {
+        "day_start_local": 1764547200,
+        "day_num": 1,
+        "month_num": 12,
+        "air_temp_high": 26.2,
+        "air_temp_low": 15.4,
+        "precip_probability": 10,
+        "precip_icon": "chance-rain",
+        "conditions": "Partly Cloudy",
+        "sunrise": 1764568800,
+        "sunset": 1764601200
+      },
+      {
+        "day_start_local": 1764633600,
+        "day_num": 2,
+        "month_num": 12,
+        "air_temp_high": 21.7,
+        "air_temp_low": 12.1,
+        "precip_probability": 70,
+        "precip_icon": "rain",
+        "conditions": "Rain Likely",
+        "sunrise": 1764655200,
+        "sunset": 1764687600
+      }
+    ]
+  }
+}

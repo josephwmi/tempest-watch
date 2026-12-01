@@ -351,6 +351,39 @@ test('page 4: the lightning data the API sends is shown, not dropped', async () 
   assert.match(content.describePage(content.PAGE.SUNRAIN, wet, { t, nowMs: NOW }).mid, /\+0\.02 in$/)
 })
 
+test('api fixtures: the mapper reads the fields Tempest actually sends', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  const obs = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/observation.json'), 'utf8'))
+  const metric = fmt.toViewModel(obs, { units: 'metric' })
+  assert.equal(metric.stationName, 'Backyard')
+  assert.equal(metric.temp, 24.4)
+  assert.equal(metric.wind, 12.2, '3.4 m/s is 12.2 km/h')
+  assert.equal(metric.windUnit, 'km/h')
+  assert.equal(metric.gust, 18.4)
+  assert.equal(metric.pressure, 1013.2, 'sea-level pressure is preferred')
+  assert.equal(metric.feels, 24.1)
+  assert.equal(metric.dew, 14.8)
+  assert.equal(metric.pressureTrend, 'rising')
+  // The payload has no sky text: the condition is derived from solar radiation.
+  assert.equal(fmt.conditionLabel(metric), 'daylight')
+
+  const imperial = fmt.toViewModel(obs, { units: 'imperial' })
+  assert.equal(imperial.temp, 75.9)
+  assert.equal(imperial.wind, 7.6)
+  assert.equal(imperial.pressureUnit, 'inHg')
+
+  const forecast = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/fixtures/forecast.json'), 'utf8'))
+  const days = fmt.toForecastViewModel(forecast, { units: 'metric' })
+  assert.equal(days.days.length, 2)
+  assert.equal(days.days[0].high, 26.2)
+  assert.equal(days.days[0].precip, 10)
+  assert.equal(days.days[1].conditions, 'Rain Likely')
+  assert.equal(days.days[1].precip, 70)
+  const fahrenheit = fmt.toForecastViewModel(forecast, { units: 'imperial' })
+  assert.equal(fahrenheit.days[0].high, 79.2)
+  assert.equal(fahrenheit.tempUnit, '\u00b0F')
+})
+
 test('page 5: today and tomorrow from the forecast', async () => {
   const { fmt, content } = await pageContext()
   const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
@@ -399,6 +432,54 @@ test('shortcut card: the last reading and its age', async () => {
   assert.equal(lr.readingLines(snap, (1000 + STALE_AFTER_S + 1) * 1000).stale, true)
 })
 
+test('wind and pressure arrows come from the last two readings', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+
+  const wind = content.describePage(content.PAGE.WIND, vm, {
+    t, nowMs: NOW, trends: { wind: 'rising' }
+  })
+  assert.equal(wind.big, '1.1 mph \u2191')
+  assert.equal(wind.small, 'Gust 2.7 mph', 'the gust line is unchanged')
+
+  const air = content.describePage(content.PAGE.AIR, vm, {
+    t, nowMs: NOW, trends: { pressure: 'falling' }
+  })
+  // The arrow replaces the station's word instead of contradicting it.
+  assert.equal(air.small, '29.97 inHg  \u00b7  \u2193')
+
+  // Without an earlier reading the station's own word is still there.
+  assert.equal(
+    content.describePage(content.PAGE.AIR, vm, { t, nowMs: NOW }).small,
+    '29.97 inHg  \u00b7  Steady'
+  )
+  assert.equal(content.describePage(content.PAGE.WIND, vm, { t, nowMs: NOW }).big, '1.1 mph')
+})
+
+test('change and trends: thresholds, units and station changes', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  assert.equal(fmt.changeTrend(10, 11, 1), 'rising')
+  assert.equal(fmt.changeTrend(11, 10, 1), 'falling')
+  assert.equal(fmt.changeTrend(10, 10.2, 1), 'steady', 'below the threshold is not a trend')
+  assert.equal(fmt.changeTrend(10, 10, 0), 'steady', 'no change is never an arrow')
+  assert.equal(fmt.changeTrend(null, 10, 1), '')
+  assert.equal(fmt.changeTrend(10, null, 1), '')
+
+  const lr = await loadTree('utils/lastreading.js', ['utils'])
+  const prev = lr.snapshotOf({
+    temp: 20, wind: 10, windUnit: 'km/h', pressure: 1010, pressureUnit: 'hPa',
+    units: 'metric', stationId: '1', updatedAt: 1
+  })
+  const next = { wind: 14, windUnit: 'km/h', pressure: 1010.2, pressureUnit: 'hPa', units: 'metric', stationId: '1' }
+  assert.deepEqual(lr.trendsBetween(prev, next), { wind: 'rising', pressure: 'steady' })
+  // A units change or another station makes the old numbers meaningless.
+  assert.deepEqual(lr.trendsBetween(prev, Object.assign({}, next, { units: 'imperial' })), {})
+  assert.deepEqual(lr.trendsBetween(prev, Object.assign({}, next, { stationId: '2' })), {})
+  assert.deepEqual(lr.trendsBetween(null, next), {})
+  // The card snapshot ignores the extra fields.
+  assert.equal(lr.readingLines(prev, 1000).big, '20')
+})
+
 test('page 1: an unnamed station falls back to its id', async () => {
   const { fmt, content } = await pageContext()
   const vm = Object.assign({}, fmt.toViewModel(SAMPLE, IMPERIAL), { stationName: '' })
@@ -442,6 +523,44 @@ test('pending: request and answer cannot be confused, and both expire', async ()
   assert.equal(p.isAnswer(p.parse('not json'), now), false)
   assert.deepEqual(p.parse('{"ok":1}'), { ok: 1 })
   assert.equal(p.parse(''), null)
+})
+
+test('stations: the account list becomes picker options', async () => {
+  const s = await loadTree('utils/stations.js', ['utils'])
+  assert.equal(s.stationsUrl('abc'), 'https://swd.weatherflow.com/swd/rest/stations?token=abc')
+  assert.equal(
+    s.stationsUrl(' a b '),
+    'https://swd.weatherflow.com/swd/rest/stations?token=a%20b',
+    'a token pasted with spaces is trimmed and encoded'
+  )
+
+  // Tempest names the id two ways, and a station without a name needs a label.
+  assert.deepEqual(
+    s.toStationList({
+      stations: [
+        { station_id: 111, name: 'Backyard' },
+        { id: 222, public_name: 'Roof' },
+        { station_id: 333 },
+        null,
+        { name: 'no id' }
+      ]
+    }),
+    [
+      { id: '111', name: 'Backyard' },
+      { id: '222', name: 'Roof' },
+      { id: '333', name: 'Station 333' }
+    ]
+  )
+  assert.deepEqual(s.toStationList(null), [])
+  assert.deepEqual(s.toStationList({ stations: 'nope' }), [])
+
+  // A parked request and its answer go stale like the connection check's.
+  const at = 1000
+  assert.equal(s.isStationsRequest(s.packStationsRequest(at), at + 1000), true)
+  assert.equal(s.isStationsRequest(s.packStationsRequest(at), at + 10 * 60 * 1000 + 1), false)
+  const answer = s.packStationsAnswer([{ id: '1', name: 'x' }], at)
+  assert.equal(s.isStationsAnswer(answer, at + 1000), true)
+  assert.equal(s.isStationsAnswer({ at: at }, at), false, 'an answer needs a list')
 })
 
 // ---------------------------------------------------------------------------
@@ -678,6 +797,56 @@ test('watch page: a request that never answers times out and frees refresh', asy
   } finally {
     page.stopTimers()
   }
+})
+
+test('side service: the station picker lists what the token can read', async () => {
+  let calledUrl = null
+  await loadSideService(async (opts) => {
+    calledUrl = opts && opts.url
+    return {
+      status: 200,
+      body: JSON.stringify({
+        status: { status_code: 0 },
+        stations: [
+          { station_id: 111, name: 'Backyard' },
+          { station_id: 222, public_name: 'Roof' }
+        ]
+      })
+    }
+  })
+
+  // A token is required before anything is asked.
+  const noToken = await ask('LIST_STATIONS', {})
+  assert.equal(noToken.ok, false)
+  assert.equal(noToken.error, 'NO_TOKEN')
+  assert.equal(calledUrl, null)
+
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  const data = await ask('LIST_STATIONS', {})
+  assert.equal(calledUrl, 'https://swd.weatherflow.com/swd/rest/stations?token=abc')
+  assert.equal(data.ok, true)
+  assert.deepEqual(data.stations, [
+    { id: '111', name: 'Backyard' },
+    { id: '222', name: 'Roof' }
+  ])
+})
+
+test('side service: a parked station list is answered and left for the settings page', async () => {
+  await loadSideService(async () => ({
+    status: 200,
+    body: JSON.stringify({ stations: [{ station_id: 111, name: 'Backyard' }] })
+  }))
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+
+  assert.equal((await ask('GET_PENDING_STATIONS', {})).pending, false, 'nothing parked yet')
+
+  globalThis.__store.set('tempestStationsRequest', JSON.stringify({ at: Date.now() }))
+  const data = await ask('GET_PENDING_STATIONS', {})
+  assert.equal(data.pending, true)
+  assert.equal(data.result.ok, true)
+  assert.equal(globalThis.__store.has('tempestStationsRequest'), false, 'the request is consumed')
+  const stored = JSON.parse(globalThis.__store.get('tempestStationsResult'))
+  assert.deepEqual(stored.stations, [{ id: '111', name: 'Backyard' }])
 })
 
 test('side service: no station configured', async () => {
@@ -1187,6 +1356,57 @@ test('release: a pushed tag publishes once, and a second time is a mistake', () 
   const tag = { event: 'push', refType: 'tag', refName: 'v2.6.0', version: '2.6.0' }
   assert.deepEqual(planRelease(tag, () => false), { tag: 'v2.6.0', exists: false })
   assert.deepEqual(planRelease(tag, () => true), { error: 'release v2.6.0 already exists', tag: 'v2.6.0' })
+})
+
+test('release: the version code must move forward, or the store ignores the update', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const push = { event: 'push', refType: 'branch', refName: 'main', version: '2.7.0', code: 16 }
+  // Same code as the last release: the package would never install as an update.
+  assert.deepEqual(planRelease(push, () => false, { tag: 'v2.6.0', code: 16 }), {
+    error: 'version code 16 is not newer than 16 in v2.6.0: bump app.version.code',
+    tag: 'v2.7.0'
+  })
+  // A lower code is refused for the same reason.
+  assert.equal(
+    planRelease(push, () => false, { tag: 'v2.6.0', code: 20 }).error,
+    'version code 16 is not newer than 20 in v2.6.0: bump app.version.code'
+  )
+  // One above it publishes, and a first ever release has nothing to compare with.
+  assert.deepEqual(planRelease(push, () => false, () => ({ tag: 'v2.6.0', code: 15 })), {
+    tag: 'v2.7.0',
+    exists: false
+  })
+  assert.deepEqual(planRelease(push, () => false, null), { tag: 'v2.7.0', exists: false })
+
+  // A skipped push never asks what the last release was.
+  let askedPrevious = false
+  const skipped = planRelease(push, () => true, () => {
+    askedPrevious = true
+    return { tag: 'v2.6.0', code: 16 }
+  })
+  assert.deepEqual(skipped, { tag: 'v2.7.0', exists: true })
+  assert.equal(askedPrevious, false, 'a skipped run must not spend a gh call on it')
+})
+
+test('links: only this repository is checked, duplicates dropped', () => {
+  const links = require('./check-links.cjs')
+  const text = [
+    'See https://github.com/josephwmi/tempest-watch/releases/tag/v2.6.0.',
+    'Download: (https://github.com/josephwmi/tempest-watch/releases/download/v2.6.0/tempest-watch-balance2.zab)',
+    'Vendor: https://tempestwx.com/station/12345 and https://github.com/other/repo',
+    'API: https://api.github.com/repos/josephwmi/tempest-watch/releases/latest',
+    'Again: https://github.com/josephwmi/tempest-watch/releases/tag/v2.6.0'
+  ].join('\n')
+  assert.deepEqual(links.extractUrls(text), [
+    'https://github.com/josephwmi/tempest-watch/releases/tag/v2.6.0',
+    'https://github.com/josephwmi/tempest-watch/releases/download/v2.6.0/tempest-watch-balance2.zab',
+    'https://api.github.com/repos/josephwmi/tempest-watch/releases/latest'
+  ])
+  // The URL that no document can name before the release exists.
+  assert.deepEqual(links.releaseUrls('9.9.9'), [
+    'https://github.com/josephwmi/tempest-watch/releases/tag/v9.9.9',
+    'https://github.com/josephwmi/tempest-watch/releases/download/v9.9.9/tempest-watch-balance2.zab'
+  ])
 })
 
 test('release: a manual run takes the tag from app.json', () => {

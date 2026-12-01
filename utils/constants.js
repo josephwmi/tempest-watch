@@ -24,10 +24,24 @@ export const API_HOST = 'https://swd.weatherflow.com/swd/rest/observations/stati
 // https://apidocs.tempestwx.com/reference/get_better-forecast
 // -> { forecast: { daily: [...], hourly: [...] }, units: {...} }
 export const FORECAST_URL = 'https://swd.weatherflow.com/swd/rest/better_forecast'
+// https://apidocs.tempestwx.com/reference/get_stations
+// -> { stations: [ { station_id, name, ... } ] } — every station a token can read,
+// which is what lets the settings page offer a picker instead of a typed ID.
+export const STATIONS_URL = 'https://swd.weatherflow.com/swd/rest/stations'
+// The settings page cannot make HTTP calls of its own, so "list my stations" is
+// parked here and answered by the side service when the watch app next opens.
+export const STATIONS_REQUEST_KEY = 'tempestStationsRequest'
+export const STATIONS_RESULT_KEY = 'tempestStationsResult'
 
 // A reading older than this is treated as stale by the page and the shortcut
 // card: Tempest reports about once a minute, so this much silence means trouble.
 export const STALE_AFTER_S = 15 * 60
+
+// Smallest change worth an arrow on the wind and pressure lines, per display
+// unit. Below this the reading is treated as unchanged: Tempest updates about
+// once a minute, and a hundredth of an inch is noise.
+export const WIND_TREND_MIN = { mph: 0.5, 'km/h': 1 }
+export const PRESSURE_TREND_MIN = { inHg: 0.01, hPa: 0.3 }
 
 // The phone caches a reading for a minute, a forecast for half an hour.
 export const CACHE_TTL_MS = 60000

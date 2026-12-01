@@ -6,7 +6,8 @@ import { onGesture, offGesture, GESTURE_LEFT, GESTURE_RIGHT } from '@zos/interac
 import { gettext } from 'i18n'
 
 import { AUTO_REFRESH_MS, ERR, STALE_AFTER_S, isConfigured, normalizeConfig } from '../utils/constants'
-import { saveLastReading } from '../utils/watchstore'
+import { readLastReading, saveLastReading } from '../utils/watchstore'
+import { trendsBetween } from '../utils/lastreading'
 
 import { PAGE, PAGES, describePage, pageWidgets, PAGE_WIDGETS } from './content'
 import { computeLayout, dotX } from './metrics'
@@ -80,6 +81,8 @@ Page(
       widgets: {},
       dots: [],
       stale: false,
+      // Arrows for the wind and pressure lines, from the reading before this one.
+      trends: {},
       ageTimer: null,
       refreshTimer: null,
       requestTimer: null
@@ -93,6 +96,7 @@ Page(
           this.paintStatus()
           if (isConfigured(this.state.config)) this.load(false)
           this.collectPendingTest()
+          this.collectPendingStations()
         })
         .catch(() => {
           this.state.config = normalizeConfig({})
@@ -108,6 +112,17 @@ Page(
         .then((data) => {
           if (!data || !data.pending) return
           logger.log('answered a settings check: ' + (data.result && data.result.ok))
+        })
+        .catch(() => {})
+    },
+
+    // The settings page can also ask for the account's station list; this picks
+    // the parked request up and the side service stores the answer for it.
+    collectPendingStations() {
+      this.request({ method: 'GET_PENDING_STATIONS', params: {} })
+        .then((data) => {
+          if (!data || !data.pending) return
+          logger.log('listed stations for the settings page')
         })
         .catch(() => {})
     },
@@ -315,6 +330,7 @@ Page(
         t: gettext,
         nowMs: Date.now(),
         stale: this.isStale(),
+        trends: this.state.trends,
         forecast: this.state.forecast
       }
     },
@@ -380,6 +396,8 @@ Page(
       const params = data || {}
       if (params.config) this.state.config = normalizeConfig(params.config)
       if (params.ok) {
+        // Compared with the reading already stored, before this one replaces it.
+        this.state.trends = trendsBetween(readLastReading(), params)
         this.state.view = params
         this.state.error = null
         this.state.stale = false
@@ -389,6 +407,8 @@ Page(
         this.paintSupport()
       } else {
         this.state.error = params.error || ERR.NETWORK
+        // No arrow on numbers whose predecessor was never seen.
+        this.state.trends = {}
         if (params.message) this.state.errorText = params.message
         if (params.stale) {
           this.state.view = params.stale

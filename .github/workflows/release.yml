@@ -92,6 +92,25 @@ jobs:
             echo "::error::release $tag already exists"
             exit 1
           fi
+          # Without --target, gh tags the default branch's current HEAD, which a
+          # commit landing mid-run has already moved: the release would then
+          # point at a tree this run never built or tested.
           gh release create "$tag" tempest-watch-balance2.zab \
             --title "Tempest $tag (round and square watches)" \
+            --target "$GITHUB_SHA" \
             --generate-notes
+
+          # Publish only what was tested: the tag must resolve to the commit this
+          # run checked out, and the release must carry the expected asset.
+          # /commits/<tag> resolves an annotated tag to its commit, which
+          # /git/ref/tags/<tag> would not.
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+          if [ "$sha" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $tag points at $sha, not the built commit $GITHUB_SHA"
+            exit 1
+          fi
+          asset=$(gh release view "$tag" --json assets --jq '.assets[0].name')
+          if [ "$asset" != "tempest-watch-balance2.zab" ]; then
+            echo "::error::release $tag has no tempest-watch-balance2.zab (found '$asset')"
+            exit 1
+          fi

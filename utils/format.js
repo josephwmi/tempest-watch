@@ -77,6 +77,19 @@ export function pressureTrendWord(trend) {
   return ''
 }
 
+// Which way a number moved since the previous reading. `threshold` is the
+// smallest change worth a mark, in the same unit as the values: below it the
+// arrow points sideways instead of jittering with every refresh.
+export function changeTrend(previous, next, threshold) {
+  const a = num(previous)
+  const b = num(next)
+  if (a === null || b === null) return ''
+  const limit = typeof threshold === 'number' ? threshold : 0
+  const delta = b - a
+  if (delta === 0 || Math.abs(delta) < limit) return 'steady'
+  return delta > 0 ? 'rising' : 'falling'
+}
+
 // How long ago an epoch-second timestamp was. The watch calls this on every
 // repaint, so the age moves forward while the app stays open.
 export function formatAge(epochSeconds, nowMs) {
