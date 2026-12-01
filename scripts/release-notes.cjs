@@ -3,9 +3,11 @@
 //   node scripts/release-notes.cjs          check the docs against app.json
 //   node scripts/release-notes.cjs --write  fix the version lines in place
 //
-// app.json is the single source of truth. The README, the install guides and
-// package.json have all drifted from it before; this script is the one place
-// that decides what they should say, so they cannot drift apart again.
+// app.json is the single source of truth. The README, the install guides, the
+// preview page, package.json and package-lock.json have all drifted from it
+// before; this script is the one place that decides what they should say, so
+// they cannot drift apart again. --write fixes what it can and then checks
+// again, so it only reports a problem it could not repair.
 const fs = require('fs')
 const path = require('path')
 
@@ -14,58 +16,98 @@ const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
 const version = appJson.app.version.name
 const tag = 'v' + version
 
+const DOCS = ['README.md', 'docs/INSTALL.md', 'docs/INSTALL-ALT.md', 'docs/app-preview.html']
+const docPaths = DOCS.map((f) => path.join(ROOT, f))
 const readmePath = path.join(ROOT, 'README.md')
-const docPaths = ['README.md', 'docs/INSTALL.md', 'docs/INSTALL-ALT.md'].map((f) => path.join(ROOT, f))
+const previewPath = path.join(ROOT, 'docs/app-preview.html')
 const pkgPath = path.join(ROOT, 'package.json')
-
-const wanted = [
-  { test: /version-\d+\.\d+\.\d+-/, want: `version-${version}-` },
-  { test: /release-v\d+\.\d+\.\d+-/, want: `release-${tag}-` },
-  { test: /Current version: \*\*\d+\.\d+\.\d+\*\*/, want: `Current version: **${version}**` }
-]
+const lockPath = path.join(ROOT, 'package-lock.json')
 
 const releaseLink = `https://github.com/josephwmi/tempest-watch/releases/tag/${tag}`
 const assetLink = `https://github.com/josephwmi/tempest-watch/releases/download/${tag}/tempest-watch-balance2.zab`
 
-const problems = []
+// README: the two badges, the release lines and the "Current version" line.
+const README_RULES = [
+  { test: /version-\d+\.\d+\.\d+-/, want: `version-${version}-` },
+  { test: /release-v\d+\.\d+\.\d+-/, want: `release-${tag}-` },
+  { test: /Current version: \*\*\d+\.\d+\.\d+\*\*/, want: `Current version: **${version}**` }
+]
+// The preview page names the version in prose: "Zepp OS 5, version 2.5.0."
+const PREVIEW_RULE = { test: /version \d+\.\d+\.\d+\./, want: `version ${version}.` }
 
-let readme = fs.readFileSync(readmePath, 'utf8')
-for (const rule of wanted) {
-  const match = readme.match(rule.test)
-  if (!match) problems.push(`README missing: ${rule.want}`)
-  else if (match[0] !== rule.want) problems.push(`README stale: ${match[0]} should be ${rule.want}`)
-}
-
-// Every release link anywhere in the documentation must point at this version.
 const releaseRef = /releases\/(tag|download)\/v\d+\.\d+\.\d+/g
-for (const file of docPaths) {
-  const src = fs.readFileSync(file, 'utf8')
-  const refs = src.match(releaseRef) || []
-  for (const ref of refs) {
-    if (ref.indexOf('/' + tag) === -1) {
-      problems.push(`${path.relative(ROOT, file)} points at ${ref}, not ${tag}`)
+
+function check() {
+  const problems = []
+
+  const readme = fs.readFileSync(readmePath, 'utf8')
+  for (const rule of README_RULES) {
+    const match = readme.match(rule.test)
+    if (!match) problems.push(`README missing: ${rule.want}`)
+    else if (match[0] !== rule.want) problems.push(`README stale: ${match[0]} should be ${rule.want}`)
+  }
+
+  const preview = fs.readFileSync(previewPath, 'utf8')
+  const shown = preview.match(PREVIEW_RULE.test)
+  if (!shown) problems.push(`docs/app-preview.html missing: ${PREVIEW_RULE.want}`)
+  else if (shown[0] !== PREVIEW_RULE.want) {
+    problems.push(`docs/app-preview.html stale: ${shown[0]} should be ${PREVIEW_RULE.want}`)
+  }
+
+  // Every release link anywhere in the documentation must point at this version.
+  for (const file of docPaths) {
+    const src = fs.readFileSync(file, 'utf8')
+    const refs = src.match(releaseRef) || []
+    for (const ref of refs) {
+      if (ref.indexOf('/' + tag) === -1) {
+        problems.push(`${path.relative(ROOT, file)} points at ${ref}, not ${tag}`)
+      }
     }
   }
+
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+  if (pkg.version !== version) problems.push(`package.json is ${pkg.version}, app.json is ${version}`)
+
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
+  if (lock.version !== version) {
+    problems.push(`package-lock.json is ${lock.version}, app.json is ${version}`)
+  }
+  const lockRoot = lock.packages && lock.packages['']
+  if (lockRoot && lockRoot.version !== version) {
+    problems.push(`package-lock.json packages[""] is ${lockRoot.version}, app.json is ${version}`)
+  }
+
+  return problems
 }
 
-const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
-if (pkg.version !== version) problems.push(`package.json is ${pkg.version}, app.json is ${version}`)
-
-if (process.argv.includes('--write')) {
+function write() {
   for (const file of docPaths) {
     let src = fs.readFileSync(file, 'utf8')
     src = src.replace(/version-\d+\.\d+\.\d+-/g, `version-${version}-`)
     src = src.replace(/release-v\d+\.\d+\.\d+-/g, `release-${tag}-`)
     src = src.replace(/Current version: \*\*\d+\.\d+\.\d+\*\*/g, `Current version: **${version}**`)
+    src = src.replace(/version \d+\.\d+\.\d+\./g, `version ${version}.`)
     src = src.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
     src = src.replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
     fs.writeFileSync(file, src)
   }
+
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   pkg.version = version
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+
+  const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
+  lock.version = version
+  if (lock.packages && lock.packages['']) lock.packages[''].version = version
+  fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n')
+}
+
+if (process.argv.includes('--write')) {
+  write()
   console.log(`version lines set to ${version}`)
 }
 
+const problems = check()
 if (problems.length) {
   console.error('Docs are out of step with app.json (' + version + '):')
   problems.forEach((p) => console.error('  - ' + p))
@@ -73,6 +115,6 @@ if (problems.length) {
   process.exit(1)
 }
 
-console.log(`README, install guides and package.json match app.json: ${version}`)
+console.log(`README, install guides, preview page, package.json and package-lock.json match app.json: ${version}`)
 console.log(`  release: ${releaseLink}`)
 console.log(`  package: ${assetLink}`)

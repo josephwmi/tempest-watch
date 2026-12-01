@@ -412,10 +412,9 @@ Page(
       const d = describePage(this.state.page, v, this.ctx())
 
       this.paintHeader()
-      // Only the fields this page draws are set; the others keep their old text
+      // Only the widgets this page draws are set; the others keep their old text
       // and stay hidden until their own page is painted.
-      const fields = ['temp', 'feels', 'big', 'mid', 'small']
-      fields.forEach((name) => {
+      pageWidgets(this.state.page).forEach((name) => {
         if (d[name] !== undefined) setText(w[name], d[name])
       })
     },

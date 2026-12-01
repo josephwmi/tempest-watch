@@ -15,7 +15,8 @@ export const PAGE = {
   SUPPORT: 5
 }
 
-// Which widgets each page shows. Pages 1-4 share one three-row stack.
+// Which widgets each page shows. Pages 1-4 share one three-row stack. This is
+// the only list: PAGE_WIDGETS below is derived from it.
 const WIDGETS = [
   ['temp', 'feels'],
   ['big', 'mid', 'small'],
@@ -25,8 +26,12 @@ const WIDGETS = [
   ['supTitle', 'supBody']
 ]
 
-// Widgets hidden while a status message takes over the screen.
-export const PAGE_WIDGETS = ['temp', 'feels', 'big', 'mid', 'small', 'supTitle', 'supBody']
+// Widgets hidden while a status message takes over the screen: every widget the
+// pages above use, in the order they first appear.
+export const PAGE_WIDGETS = WIDGETS.reduce(
+  (all, list) => all.concat(list.filter((name) => all.indexOf(name) === -1)),
+  []
+)
 
 const CONDITION_MSG = {
   thunderstorm: 'conditionThunderstorm',

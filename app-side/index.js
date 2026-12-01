@@ -160,59 +160,11 @@ function fetchForecast(cfg) {
   return requestJson(buildForecastUrl(cfg), cfg)
 }
 
-function getWeather(res, force) {
-  const cfg = readConfig()
-  if (!isConfigured(cfg)) {
-    res(null, {
-      ok: false,
-      error: ERR.NO_STATION,
-      message: 'Set your Tempest station ID in the Zepp app',
-      config: cfg
-    })
-    return
-  }
-  if (!hasToken(cfg)) {
-    res(null, {
-      ok: false,
-      error: ERR.NO_TOKEN,
-      message: 'Set your Tempest access token in the Zepp app',
-      config: cfg
-    })
-    return
-  }
-  const cache = readStore(CACHE_KEY)
-  const fresh = cache && cache.stationId === cfg.stationId &&
-    Date.now() - (cache.fetchedAt || 0) < CACHE_TTL_MS
-  if (!force && fresh) {
-    res(null, Object.assign({ ok: true, cached: true, config: cfg }, cache.view))
-    return
-  }
-  fetchObservation(cfg).then(function (result) {
-    if (!result.ok) {
-      // Keep showing the last good reading rather than an empty screen.
-      const stale = cache && cache.stationId === cfg.stationId ? cache.view : null
-      res(null, {
-        ok: false,
-        error: result.error,
-        message: result.message,
-        config: cfg,
-        stale: stale
-      })
-      return
-    }
-    const view = toViewModel(result.payload, cfg)
-    if (!view) {
-      res(null, { ok: false, error: ERR.BAD_DATA, message: 'Could not read the observation', config: cfg })
-      return
-    }
-    writeStore(CACHE_KEY, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
-    res(null, Object.assign({ ok: true, config: cfg }, view))
-  })
-}
-
-// The daily forecast the watch's last page shows. Cached far longer than the
-// reading: Tempest refreshes it a few times an hour at most.
-function getForecast(res, force) {
+// One cached request. The reading and the forecast differ only in their URL,
+// cache key, cache lifetime and mapper, so they share this path: the config
+// checks, the fresh-cache short cut, the last good view on failure and the
+// write-back all live here instead of being kept in step by hand.
+function cachedFetch(res, opts, force) {
   const cfg = readConfig()
   if (!isConfigured(cfg)) {
     res(null, { ok: false, error: ERR.NO_STATION, message: 'Set your Tempest station ID in the Zepp app', config: cfg })
@@ -222,27 +174,51 @@ function getForecast(res, force) {
     res(null, { ok: false, error: ERR.NO_TOKEN, message: 'Set your Tempest access token in the Zepp app', config: cfg })
     return
   }
-  const cache = readStore(FORECAST_CACHE_KEY)
+  const cache = readStore(opts.key)
   const fresh = cache && cache.stationId === cfg.stationId &&
-    Date.now() - (cache.fetchedAt || 0) < FORECAST_TTL_MS
+    Date.now() - (cache.fetchedAt || 0) < opts.ttl
   if (!force && fresh) {
     res(null, Object.assign({ ok: true, cached: true, config: cfg }, cache.view))
     return
   }
-  fetchForecast(cfg).then(function (result) {
+  opts.fetch(cfg).then(function (result) {
     if (!result.ok) {
+      // Keep showing the last good view rather than an empty screen: the watch
+      // marks it stale and says the refresh failed.
       const stale = cache && cache.stationId === cfg.stationId ? cache.view : null
       res(null, { ok: false, error: result.error, message: result.message, config: cfg, stale: stale })
       return
     }
-    const view = toForecastViewModel(result.payload, cfg)
+    const view = opts.map(result.payload, cfg)
     if (!view) {
-      res(null, { ok: false, error: ERR.BAD_DATA, message: 'No daily forecast in the response', config: cfg })
+      res(null, { ok: false, error: ERR.BAD_DATA, message: opts.emptyMessage, config: cfg })
       return
     }
-    writeStore(FORECAST_CACHE_KEY, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
+    writeStore(opts.key, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
     res(null, Object.assign({ ok: true, config: cfg }, view))
   })
+}
+
+function getWeather(res, force) {
+  cachedFetch(res, {
+    key: CACHE_KEY,
+    ttl: CACHE_TTL_MS,
+    fetch: fetchObservation,
+    map: toViewModel,
+    emptyMessage: 'Could not read the observation'
+  }, force)
+}
+
+// The daily forecast the watch's last page shows. Cached far longer than the
+// reading: Tempest refreshes it a few times an hour at most.
+function getForecast(res, force) {
+  cachedFetch(res, {
+    key: FORECAST_CACHE_KEY,
+    ttl: FORECAST_TTL_MS,
+    fetch: fetchForecast,
+    map: toForecastViewModel,
+    emptyMessage: 'No daily forecast in the response'
+  }, force)
 }
 
 // The settings page asks for a check; this is the only place on the phone that

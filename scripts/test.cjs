@@ -1094,6 +1094,10 @@ test('app.json: version code and name are consistent, and package.json agrees', 
   assert.equal(typeof app.app.version.code, 'number')
   assert.ok(app.app.version.code >= 1)
   assert.equal(pkg.version, app.app.version.name, 'package.json version drifts from app.json')
+  // npm leaves the lockfile's own version behind; a release must carry it too.
+  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'))
+  assert.equal(lock.version, app.app.version.name, 'package-lock.json drifts from app.json')
+  assert.equal(lock.packages[''].version, app.app.version.name, 'package-lock.json root package drifts from app.json')
 })
 
 test('package.json: the declared licence has a file', () => {
