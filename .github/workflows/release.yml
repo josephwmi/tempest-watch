@@ -39,37 +39,12 @@ jobs:
 
       # A tag that disagrees with app.json would publish a package whose version
       # does not match the release it is attached to. Every other trigger (a push
-      # to main, a manual run) takes the tag from app.json instead.
+      # to main, a manual run) takes the tag from app.json instead, and a push
+      # to main whose release already exists skips cleanly. The decision is in
+      # scripts/release-tag.cjs so `npm test` covers those cases.
       - name: Work out the version to publish
         id: version
-        run: |
-          version=$(node -p "require('./app.json').app.version.name")
-          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            tag="$GITHUB_REF_NAME"
-            if [ "v$version" != "$tag" ]; then
-              echo "::error::tag $tag does not match app.json ($version)"
-              exit 1
-            fi
-          else
-            tag="v$version"
-          fi
-
-          # A push to main only publishes a version bump, so most pushes to main
-          # find their release already there: skip cleanly, and never fail a
-          # repeated push. A pushed tag that finds a release is a real mistake.
-          exists=false
-          if gh release view "$tag" > /dev/null 2>&1; then exists=true; fi
-          if [ "$exists" = "true" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "::error::release $tag already exists"
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "exists=$exists" >> "$GITHUB_OUTPUT"
-          if [ "$exists" = "true" ]; then
-            echo "$tag is already published: nothing to do"
-          else
-            echo "publishing $tag"
-          fi
+        run: node scripts/release-tag.cjs
         env:
           GH_TOKEN: ${{ github.token }}
 

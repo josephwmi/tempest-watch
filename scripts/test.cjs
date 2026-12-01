@@ -1165,6 +1165,36 @@ test('app.json: version code and name are consistent, and package.json agrees', 
   assert.equal(lock.packages[''].version, app.app.version.name, 'package-lock.json root package drifts from app.json')
 })
 
+test('release: a pushed tag must match app.json', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const none = () => false
+  assert.equal(
+    planRelease({ event: 'push', refType: 'tag', refName: 'v9.9.9', version: '2.6.0' }, none).error,
+    'tag v9.9.9 does not match app.json (2.6.0)'
+  )
+})
+
+test('release: a main push takes the tag from app.json and skips an existing release', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const push = { event: 'push', refType: 'branch', refName: 'main', version: '2.6.0' }
+  assert.deepEqual(planRelease(push, () => false), { tag: 'v2.6.0', exists: false })
+  // Most pushes to main are not a version bump: skip, never fail.
+  assert.deepEqual(planRelease(push, () => true), { tag: 'v2.6.0', exists: true })
+})
+
+test('release: a pushed tag publishes once, and a second time is a mistake', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const tag = { event: 'push', refType: 'tag', refName: 'v2.6.0', version: '2.6.0' }
+  assert.deepEqual(planRelease(tag, () => false), { tag: 'v2.6.0', exists: false })
+  assert.deepEqual(planRelease(tag, () => true), { error: 'release v2.6.0 already exists', tag: 'v2.6.0' })
+})
+
+test('release: a manual run takes the tag from app.json', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const dispatch = { event: 'workflow_dispatch', refType: 'branch', refName: 'main', version: '2.6.0' }
+  assert.deepEqual(planRelease(dispatch, () => false), { tag: 'v2.6.0', exists: false })
+})
+
 test('CHANGELOG: the newest entry is the version being released', () => {
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')
