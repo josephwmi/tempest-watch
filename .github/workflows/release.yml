@@ -19,7 +19,11 @@ jobs:
     # start there. A tag push already carries its own commit.
     if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     steps:
+      # The token is only for the final gh step: do not leave it in .git/config
+      # where npm install, the tests or the build could pick it up.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
