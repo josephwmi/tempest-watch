@@ -168,12 +168,7 @@ Page(
       w.status = text(L.status, { color: COLOR_TEXT, text_style: hmUI.text_style.WRAP })
 
       // One dim line under the dots, for when a reading is on screen but old.
-      const noteFont = Math.max(12, Math.round(L.dots.size * 3))
-      const noteH = Math.round(noteFont * 1.7)
-      w.note = text(
-        { x: 0, y: Math.min(L.dots.y + L.dots.size + 4, H - noteH - 4), w: W, h: noteH, font: noteFont },
-        { color: COLOR_WARN }
-      )
+      w.note = text(L.note, { color: COLOR_WARN })
       w.note.setProperty(hmUI.prop.VISIBLE, false)
 
       const B = L.buttons

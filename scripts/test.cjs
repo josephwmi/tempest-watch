@@ -250,7 +250,9 @@ const EN = {
   comfortPleasant: 'Pleasant',
   comfortChilly: 'Chilly',
   comfortMild: 'Mild',
-  stationFallback: 'Station'
+  stationFallback: 'Station',
+  lastRefreshFailed: 'Last refresh failed',
+  timeoutHelp: "Tempest did not answer in time.\nThe phone's connection is slow."
 }
 
 const t = (key) => (key in EN ? EN[key] : key)
@@ -479,6 +481,164 @@ function ask(method, params) {
   })
 }
 
+// ---------------------------------------------------------------------------
+// watch page, with the Zepp OS runtime stubbed out
+// ---------------------------------------------------------------------------
+
+// page/index.js imports the runtime directly, so it is built here inside a temp
+// tree where that runtime is a stub. The paint paths are then driven for real:
+// what ends up on the widgets is asserted, not what the source text contains.
+async function loadPage() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-page-'))
+  const put = (rel, src) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, src)
+  }
+  const pkg = (name, main) => put(path.join('node_modules', name, 'package.json'), JSON.stringify({ name, type: 'module', main }))
+
+  put('package.json', JSON.stringify({ type: 'module' }))
+
+  pkg('i18n', 'index.js')
+  put('node_modules/i18n/index.js', 'export function gettext(id) { return globalThis.__t ? globalThis.__t(id) : id }')
+
+  pkg('@zos/ui', 'index.js')
+  put('node_modules/@zos/ui/index.js', [
+    'const mk = (prefix) => new Proxy({}, { get: (_, k) => prefix + k })',
+    'export const widget = mk("W:")',
+    'export const prop = mk("P:")',
+    'export const align = { CENTER_H: "ch", CENTER_V: "cv" }',
+    'export const text_style = { NONE: 0, WRAP: 1 }',
+    'export const created = []',
+    'export function createWidget(type, opts) {',
+    '  const w = { type, props: Object.assign({}, opts), setProperty(p, v) { this.props[p] = v } }',
+    '  created.push(w)',
+    '  return w',
+    '}'
+  ].join('\n'))
+
+  pkg('@zos/utils', 'index.js')
+  put('node_modules/@zos/utils/index.js', 'export const log = { getLogger: () => ({ log() {}, error() {} }) }')
+
+  pkg('@zos/device', 'index.js')
+  put('node_modules/@zos/device/index.js',
+    'export function getDeviceInfo() { return { width: 480, height: 480, screenShape: 1 } }\n' +
+    'export const SCREEN_SHAPE_SQUARE = 2')
+
+  pkg('@zos/interaction', 'index.js')
+  put('node_modules/@zos/interaction/index.js', [
+    'export function onGesture() {}',
+    'export function offGesture() {}',
+    'export const GESTURE_LEFT = 1',
+    'export const GESTURE_RIGHT = 2'
+  ].join('\n'))
+
+  put('node_modules/@zeppos/zml/package.json', JSON.stringify({
+    name: '@zeppos/zml',
+    type: 'module',
+    exports: { './base-page': './base-page.js' }
+  }))
+  put('node_modules/@zeppos/zml/base-page.js', 'export function BasePage(o) { return o }')
+
+  for (const sub of ['utils', 'page']) {
+    for (const f of fs.readdirSync(path.join(ROOT, sub))) {
+      if (!f.endsWith('.js')) continue
+      const src = fs.readFileSync(path.join(ROOT, sub, f), 'utf8')
+      put(path.join(sub, f), src.replace(/from '(\.\.?\/[^']+)'/g, (m, p) => (/[.]js$/.test(p) ? m : "from '" + p + ".js'")))
+    }
+  }
+
+  globalThis.__t = t
+  globalThis.__page = null
+  // The runtime's global Page() hands the options object straight back.
+  globalThis.Page = (o) => { globalThis.__page = o }
+  await import('file://' + path.join(dir, 'page', 'index.js').replace(/\\/g, '/'))
+  return globalThis.__page
+}
+
+// A reading from two minutes ago, so the header has a real age to show.
+function pageView(fmt) {
+  return Object.assign(fmt.toViewModel(SAMPLE, IMPERIAL), {
+    updatedAt: Math.floor(Date.now() / 1000) - 120
+  })
+}
+
+const PAGE_CFG = { stationId: '12345', token: 'abc', units: 'imperial', autoRefresh: false }
+
+test('watch page: a failed refresh keeps the reading and marks it stale', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const view = pageView(fmt)
+  page.state.config = PAGE_CFG
+  page.build()
+  const w = page.state.widgets
+  // The page starts its age timer in build(): always release it, or a failing
+  // assertion would leave the test runner waiting on an open interval.
+  try {
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, view))
+    assert.equal(w.temp.props['P:VISIBLE'], true, 'a reading is on screen')
+    assert.equal(w.status.props['P:VISIBLE'], false)
+    assert.equal(w.cond.props['P:TEXT'], 'Daylight  \u00b7  2m ago')
+
+    page.applyResult({
+      ok: false, error: 'NETWORK', message: 'No connection to Tempest', config: PAGE_CFG, stale: view
+    })
+    assert.equal(w.temp.props['P:VISIBLE'], true, 'the last reading stays on screen')
+    assert.equal(w.status.props['P:VISIBLE'], false, 'the badge does not sit over an empty screen')
+    assert.equal(w.retry.props['P:VISIBLE'], false)
+    assert.equal(w.cond.props['P:TEXT'], 'Stale  \u00b7  Daylight  \u00b7  2m ago')
+    assert.equal(w.cond.props['P:COLOR'], 0xffb74d, 'the header is amber')
+    assert.equal(w.note.props['P:VISIBLE'], true)
+    assert.equal(w.note.props['P:TEXT'], EN.lastRefreshFailed)
+    assert.equal(page.state.dots[0].props['P:VISIBLE'], true, 'paging still works')
+
+    page.showPage(5)
+    assert.equal(w.note.props['P:VISIBLE'], false, 'the support page stays clean')
+    page.showPage(0)
+
+    // A rejected token is not a transient failure: the whole screen explains it.
+    page.applyResult({ ok: false, error: 'AUTH', message: 'Tempest rejected the access token', config: PAGE_CFG, stale: view })
+    assert.equal(w.status.props['P:VISIBLE'], true)
+    assert.equal(w.temp.props['P:VISIBLE'], false)
+    assert.equal(w.note.props['P:VISIBLE'], false)
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a request that never answers times out and frees refresh', async (tc) => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.build()
+  const w = page.state.widgets
+  page.request = () => new Promise(() => {})   // the phone never answers
+
+  tc.mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    page.load(true)
+    assert.equal(page.state.loading, true, 'the page waits')
+    tc.mock.timers.tick(15000)
+    assert.equal(page.state.loading, false, 'the page stops waiting')
+    assert.equal(page.state.error, 'TIMEOUT')
+    assert.equal(w.status.props['P:VISIBLE'], true)
+    assert.equal(w.status.props['P:TEXT'], EN.timeoutHelp)
+    assert.equal(w.retry.props['P:VISIBLE'], true, 'a retry is offered')
+
+    // With a reading on screen the same timeout keeps it and explains itself.
+    page.state.error = null
+    page.state.view = pageView(fmt)
+    page.load(true)
+    assert.equal(page.state.loading, true, 'the refresh button works again')
+    tc.mock.timers.tick(15000)
+    assert.equal(w.temp.props['P:VISIBLE'], true, 'the reading is not hidden')
+    assert.equal(w.status.props['P:VISIBLE'], false)
+    assert.equal(w.note.props['P:TEXT'], EN.lastRefreshFailed)
+  } finally {
+    page.stopTimers()
+  }
+})
+
 test('side service: no station configured', async () => {
   await loadSideService(async () => {
     throw new Error('should not be called')
@@ -534,6 +694,18 @@ test('side service: a timeout is reported as a timeout, not as no signal', async
   assert.equal(data.error, 'TIMEOUT')
   assert.match(data.message, /did not answer in time/i)
   assert.equal(data.stale.temp, 20, 'the last reading is still shown')
+})
+
+test('side service: a fetch that never settles is cut off by the deadline', async (tc) => {
+  await loadSideService(() => new Promise(() => {}))
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  tc.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = ask('GET_WEATHER', { force: true })
+  tc.mock.timers.tick(12000)
+  const data = await pending
+  assert.equal(data.ok, false)
+  assert.equal(data.error, 'TIMEOUT')
+  assert.match(data.message, /did not answer in time/i)
 })
 
 test('side service: a dropped connection is a network error', async () => {
@@ -780,7 +952,7 @@ test('layout: every widget fits on every supported screen', async () => {
   const { computeLayout, dotX } = await loadEsm('page/metrics.js')
   for (const s of SCREENS) {
     const L = computeLayout(s.w, s.h, s.round)
-    const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'supTitle', 'supBody']
+    const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'note', 'supTitle', 'supBody']
       .map((n) => [n, L[n]])
       .concat([['retry', L.retry], ['prev', L.buttons.prev], ['refresh', L.buttons.refresh], ['next', L.buttons.next]])
     for (const [n, r] of rects) {
@@ -791,6 +963,8 @@ test('layout: every widget fits on every supported screen', async () => {
     assert.ok(prev.x + prev.w <= refresh.x && refresh.x + refresh.w <= next.x, `buttons overlap on ${s.name}`)
     assert.ok(L.status.y + L.status.h <= L.retry.y, `status text runs into the retry button on ${s.name}`)
     assert.ok(L.supBody.y + L.supBody.h <= prev.y, `support text runs into the buttons on ${s.name}`)
+    assert.ok(L.dots.y + L.dots.size <= L.note.y, `the note overlaps the page dots on ${s.name}`)
+    assert.ok(L.note.font >= 12, `the note is too small to read on ${s.name}`)
     for (let i = 0; i < 6; i++) {
       const d = { x: dotX(L, i, 6), y: L.dots.y, w: L.dots.size, h: L.dots.size }
       assert.ok(insideScreen(d, s), `dot ${i} off screen on ${s.name}`)
@@ -807,6 +981,7 @@ test('layout: every widget fits on every supported screen', async () => {
       }
     }
     assert.ok(L.temp.font >= 60 && L.buttons.font >= 18, `fonts too small on ${s.name}`)
+    assert.ok(L.note.y + L.note.h <= L.height, `the note runs off the bottom on ${s.name}`)
   }
 })
 

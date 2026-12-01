@@ -27,6 +27,8 @@ const REF = {
     retry: { w: 324, y: 240, h: 78, font: 28 },
     buttons: { w: 110, gap: 16, y: 296, h: 58, font: 26 },
     dots: { gap: 18, size: 6, below: 26 },
+    // One line under the dots: why the numbers on screen are the old ones.
+    note: { m: 60, y: 390, h: 32, font: 20 },
     supTitle: { m: 40, y: 66, h: 40, font: 26 },
     supBody: { m: 50, y: 104, h: 150, font: 22 }
   },
@@ -44,12 +46,13 @@ const REF = {
     retry: { w: 324, y: 256, h: 72, font: 28 },
     buttons: { w: 110, gap: 12, y: 330, h: 58, font: 26 },
     dots: { gap: 18, size: 6, below: 22 },
+    note: { m: 30, y: 420, h: 28, font: 18 },
     supTitle: { m: 20, y: 40, h: 40, font: 26 },
     supBody: { m: 24, y: 90, h: 200, font: 22 }
   }
 }
 
-const TEXT_ROWS = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'supTitle', 'supBody']
+const TEXT_ROWS = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'note', 'supTitle', 'supBody']
 
 /**
  * @param {number} width   real screen width from getDeviceInfo()
