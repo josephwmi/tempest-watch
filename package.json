@@ -13,7 +13,7 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@zeppos/device-types": "^3.0.0"
+    "@zeppos/device-types": "^4.0.0"
   },
   "dependencies": {
     "@zeppos/zeus-cli": "^1.10.2",
