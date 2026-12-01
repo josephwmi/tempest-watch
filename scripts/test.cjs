@@ -1,6 +1,7 @@
-// Plain Node test for the parts of the app that do not need a watch:
-// the API payload -> watch view mapping, and the side service's fetch path
-// (with fetch stubbed). Run with:  node --test scripts/test.cjs
+// Plain Node tests for the parts of the app that do not need a watch:
+// the API payload -> watch view mapping, the page text, the side service's
+// fetch paths (with fetch stubbed) and the settings/watch relay.
+// Run with:  node --test scripts/test.cjs
 const test = require('node:test')
 const assert = require('node:assert')
 const fs = require('node:fs')
@@ -16,6 +17,27 @@ function loadEsm(relPath) {
   const file = path.join(dir, 'mod.mjs')
   fs.writeFileSync(file, src)
   return import('file://' + file.replace(/\\/g, '/'))
+}
+
+// Node needs the '.js' extension in relative imports, so a small tree of app
+// sources is copied with the imports fixed and then loaded as one module.
+function loadTree(entry, dirs) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-tree-'))
+  for (const sub of dirs) {
+    fs.mkdirSync(path.join(dir, sub), { recursive: true })
+    for (const f of fs.readdirSync(path.join(ROOT, sub))) {
+      if (!f.endsWith('.js')) continue
+      const src = fs.readFileSync(path.join(ROOT, sub, f), 'utf8')
+      fs.writeFileSync(
+        path.join(dir, sub, f),
+        src.replace(/from '(\.\.?\/[^']+)'/g, function (m, p) {
+          return /[.]js$/.test(p) ? m : "from '" + p + ".js'"
+        })
+      )
+    }
+  }
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }))
+  return import('file://' + path.join(dir, entry).replace(/\\/g, '/'))
 }
 
 // A real-shaped response from
@@ -54,9 +76,31 @@ const SAMPLE = {
   ]
 }
 
+// A daily forecast from GET swd.weatherflow.com/swd/rest/better_forecast
+const FORECAST = {
+  status: { status_code: 0, status_message: 'SUCCESS' },
+  units: { units_temp: 'c', units_wind: 'mps', units_precip: 'mm', units_pressure: 'mb' },
+  forecast: {
+    daily: [
+      { day_start_local: 1654700000, air_temp_high: 25.4, air_temp_low: 15.1, precip_probability: 10, conditions: 'Partly cloudy' },
+      { day_start_local: 1654786400, air_temp_high: 22.2, air_temp_low: 12.8, precip_probability: 20, conditions: 'Clear' }
+    ],
+    hourly: [{ time: 1654700000, air_temperature: 18.2, precip_probability: 5 }]
+  }
+}
+
+const IMPERIAL = { units: 'imperial', stationId: '12345' }
+const METRIC = { units: 'metric', stationId: '12345' }
+const OBS_TIME = SAMPLE.obs[0].timestamp
+
+// ---------------------------------------------------------------------------
+// observation mapping
+// ---------------------------------------------------------------------------
+
 test('imperial conversion and labels', async () => {
   const fmt = await loadEsm('utils/format.js')
-  const vm = fmt.toViewModel(SAMPLE, { units: 'imperial', stationId: '12345' }, 1654725915 * 1000 + 120000)
+  const now = OBS_TIME * 1000 + 120000
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL, now)
   assert.equal(vm.temp, 82.4) // 28C
   assert.equal(vm.tempUnit, '\u00b0F')
   assert.equal(vm.humidity, 78)
@@ -65,20 +109,21 @@ test('imperial conversion and labels', async () => {
   assert.equal(vm.windCardinal, 'N') // 359 deg
   assert.equal(vm.pressure, 29.97) // 1014.8 hPa
   assert.equal(vm.pressureUnit, 'inHg')
-  assert.equal(vm.pressureTrend, 'Steady')
+  assert.equal(vm.pressureTrend, 'steady')
   assert.equal(vm.rainDay, 0.1) // 2.54 mm
   assert.equal(vm.rainUnit, 'in')
   assert.equal(vm.uv, 6)
-  assert.equal(vm.age, '2m ago')
   assert.equal(vm.stationName, 'Backyard')
-  assert.equal(fmt.conditionLabel(vm), 'Daylight')
+  assert.equal(vm.updatedAt, OBS_TIME)
+  assert.equal(fmt.formatAge(vm.updatedAt, now), '2m ago')
+  assert.equal(fmt.conditionLabel(vm), 'daylight')
   // 82.4F is below the 85F muggy threshold
-  assert.equal(fmt.comfortLabel(vm), 'Mild')
+  assert.equal(fmt.comfortLabel(vm), 'mild')
 })
 
 test('metric units are passed through', async () => {
   const fmt = await loadEsm('utils/format.js')
-  const vm = fmt.toViewModel(SAMPLE, { units: 'metric', stationId: '12345' })
+  const vm = fmt.toViewModel(SAMPLE, METRIC)
   assert.equal(vm.temp, 28)
   assert.equal(vm.tempUnit, '\u00b0C')
   assert.equal(vm.wind, 0.5)
@@ -92,7 +137,7 @@ test('dew point fallback when the API leaves it out', async () => {
   const fmt = await loadEsm('utils/format.js')
   const payload = JSON.parse(JSON.stringify(SAMPLE))
   delete payload.obs[0].dew_point
-  const vm = fmt.toViewModel(payload, { units: 'metric' })
+  const vm = fmt.toViewModel(payload, METRIC)
   // Magnus-Tetens for 28C / 78% is about 23.9C
   assert.ok(Math.abs(vm.dew - 23.9) < 0.3, 'dew point was ' + vm.dew)
 })
@@ -102,15 +147,15 @@ test('missing readings stay null instead of becoming 0', async () => {
   const payload = JSON.parse(JSON.stringify(SAMPLE))
   payload.obs[0].air_temperature = null
   payload.obs[0].uv = null
-  const vm = fmt.toViewModel(payload, { units: 'metric' })
+  const vm = fmt.toViewModel(payload, METRIC)
   assert.equal(vm.temp, null)
   assert.equal(vm.uv, null)
 })
 
 test('empty obs list maps to nothing', async () => {
   const fmt = await loadEsm('utils/format.js')
-  assert.equal(fmt.toViewModel({ obs: [] }, { units: 'metric' }), null)
-  assert.equal(fmt.toViewModel(null, { units: 'metric' }), null)
+  assert.equal(fmt.toViewModel({ obs: [] }, METRIC), null)
+  assert.equal(fmt.toViewModel(null, METRIC), null)
 })
 
 test('cardinal directions', async () => {
@@ -123,21 +168,253 @@ test('cardinal directions', async () => {
   assert.equal(fmt.cardinal(null), '--')
 })
 
+test('age is computed from the timestamp, never stored in the view model', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  assert.equal(vm.age, undefined, 'a cached reading must not carry a frozen age')
+  assert.equal(fmt.formatAge(OBS_TIME, OBS_TIME * 1000 + 10000), 'now')
+  assert.equal(fmt.formatAge(OBS_TIME, OBS_TIME * 1000 + 120000), '2m ago')
+  assert.equal(fmt.formatAge(OBS_TIME, OBS_TIME * 1000 + 7200000), '2h ago')
+  assert.equal(fmt.formatAge(OBS_TIME, OBS_TIME * 1000 + 3 * 86400000), '3d ago')
+  assert.equal(fmt.formatAge(0), '')
+})
+
+// ---------------------------------------------------------------------------
+// forecast mapping
+// ---------------------------------------------------------------------------
+
+test('forecast: daily high/low and rain chance', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  const metric = fmt.toForecastViewModel(FORECAST, METRIC)
+  assert.equal(metric.days.length, 2)
+  assert.equal(metric.days[0].high, 25.4)
+  assert.equal(metric.days[0].low, 15.1)
+  assert.equal(metric.days[0].precip, 10)
+  assert.equal(metric.days[0].conditions, 'Partly cloudy')
+
+  const imperial = fmt.toForecastViewModel(FORECAST, IMPERIAL)
+  assert.equal(imperial.days[0].high, 77.7)
+  assert.equal(imperial.days[0].low, 59.2)
+  assert.equal(imperial.days[1].high, 72)
+})
+
+test('forecast: a Fahrenheit answer is converted, not trusted as Celsius', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  const payload = JSON.parse(JSON.stringify(FORECAST))
+  payload.units.units_temp = 'f'
+  payload.forecast.daily[0].air_temp_high = 77.7
+  payload.forecast.daily[0].air_temp_low = 59.2
+  const vm = fmt.toForecastViewModel(payload, METRIC)
+  assert.ok(Math.abs(vm.days[0].high - 25.4) < 0.1, 'high was ' + vm.days[0].high)
+  assert.ok(Math.abs(vm.days[0].low - 15.1) < 0.1, 'low was ' + vm.days[0].low)
+})
+
+test('forecast: a payload with no daily list maps to nothing', async () => {
+  const fmt = await loadEsm('utils/format.js')
+  assert.equal(fmt.toForecastViewModel(null, METRIC), null)
+  assert.equal(fmt.toForecastViewModel({ forecast: {} }, METRIC), null)
+  assert.equal(fmt.toForecastViewModel({ forecast: { daily: [] } }, METRIC), null)
+})
+
+// ---------------------------------------------------------------------------
+// page text (page/content.js)
+// ---------------------------------------------------------------------------
+
+const EN = {
+  feels: 'Feels',
+  gust: 'Gust',
+  dewPoint: 'Dew point',
+  uv: 'UV',
+  rainToday: 'Rain today',
+  solar: 'Solar',
+  lightning: 'Lightning',
+  lastHour: 'in the last hour',
+  lastStrike: 'Last strike',
+  stale: 'Stale',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  noForecast: 'No forecast yet.',
+  tapRefresh: 'Tap refresh to fetch.',
+  trendRising: 'Rising',
+  trendFalling: 'Falling',
+  trendSteady: 'Steady',
+  conditionThunderstorm: 'Thunderstorm',
+  conditionRaining: 'Raining',
+  conditionDaylight: 'Daylight',
+  conditionDuskDawn: 'Dusk / dawn',
+  conditionNight: 'Night',
+  comfortStayIn: 'Stay in',
+  comfortExtreme: 'Extreme',
+  comfortMuggy: 'Muggy',
+  comfortBitterWind: 'Bitter wind',
+  comfortPleasant: 'Pleasant',
+  comfortChilly: 'Chilly',
+  comfortMild: 'Mild',
+  stationFallback: 'Station'
+}
+
+const t = (key) => (key in EN ? EN[key] : key)
+const NOW = OBS_TIME * 1000 + 120000
+
+async function pageContext() {
+  const fmt = await loadEsm('utils/format.js')
+  const content = await loadTree('page/content.js', ['utils', 'page'])
+  return { fmt, content }
+}
+
+test('pages: six pages, every widget on exactly one page', async () => {
+  const { content } = await pageContext()
+  assert.equal(content.PAGES, 6)
+  const seen = []
+  for (let i = 0; i < content.PAGES; i++) {
+    const widgets = content.pageWidgets(i)
+    assert.ok(widgets.length > 0, 'page ' + i + ' has widgets')
+    widgets.forEach((w) => {
+      assert.ok(content.PAGE_WIDGETS.indexOf(w) !== -1, w + ' is a known widget')
+      seen.push(w)
+    })
+  }
+  // Every widget is visible on at least one page, and no widget is doubled up.
+  for (const w of content.PAGE_WIDGETS) {
+    assert.ok(seen.indexOf(w) !== -1, w + ' is shown somewhere')
+  }
+  // Wrapping, so a swipe past the last page lands on the first.
+  assert.deepEqual(content.pageWidgets(-1), content.pageWidgets(content.PAGES - 1))
+})
+
+test('page 1: temperature, feels-like and the comfort word', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const d = content.describePage(content.PAGE.TEMP, vm, { t, nowMs: NOW })
+  assert.equal(d.title, 'Backyard')
+  assert.equal(d.temp, '82\u00b0F')
+  assert.equal(d.feels, 'Feels 89\u00b0F  \u00b7  Mild')
+  assert.equal(d.cond, 'Daylight  \u00b7  2m ago')
+})
+
+test('header: the age moves on and a stale reading is marked', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const later = content.describePage(content.PAGE.TEMP, vm, { t, nowMs: NOW + 600000 })
+  assert.equal(later.cond, 'Daylight  \u00b7  12m ago')
+  const stale = content.describePage(content.PAGE.TEMP, vm, { t, nowMs: NOW, stale: true })
+  assert.equal(stale.cond, 'Stale  \u00b7  Daylight  \u00b7  2m ago')
+})
+
+test('pages 2-4: wind, air and sun/rain', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+
+  const wind = content.describePage(content.PAGE.WIND, vm, { t, nowMs: NOW })
+  assert.equal(wind.big, '1.1 mph')
+  assert.equal(wind.mid, 'N  \u00b7  359\u00b0')
+  assert.equal(wind.small, 'Gust 2.7 mph')
+
+  const air = content.describePage(content.PAGE.AIR, vm, { t, nowMs: NOW })
+  assert.equal(air.big, '78%')
+  assert.equal(air.mid, 'Dew point 75\u00b0F')
+  assert.equal(air.small, '29.97 inHg  \u00b7  Steady')
+
+  const sun = content.describePage(content.PAGE.SUNRAIN, vm, { t, nowMs: NOW })
+  assert.equal(sun.big, 'UV 6')
+  assert.equal(sun.mid, 'Rain today 0.1 in')
+  assert.equal(sun.small, 'Solar 486 W/m\u00b2')
+})
+
+test('page 4: the lightning data the API sends is shown, not dropped', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+
+  const storm = Object.assign({}, vm, { strikesLastHour: 3 })
+  assert.equal(
+    content.describePage(content.PAGE.SUNRAIN, storm, { t, nowMs: NOW }).small,
+    'Lightning: 3 in the last hour  \u00b7  24.2 mi'
+  )
+
+  const recent = Object.assign({}, vm, { strikesLastHour: 0, lastStrikeEpoch: OBS_TIME - 3600 })
+  assert.equal(
+    content.describePage(content.PAGE.SUNRAIN, recent, { t, nowMs: NOW }).small,
+    'Last strike 24.2 mi  \u00b7  1h ago'
+  )
+
+  const old = Object.assign({}, vm, { strikesLastHour: 0, lastStrikeEpoch: OBS_TIME - 3 * 86400 })
+  assert.equal(
+    content.describePage(content.PAGE.SUNRAIN, old, { t, nowMs: NOW }).small,
+    'Solar 486 W/m\u00b2',
+    'a strike from days ago is not worth a line'
+  )
+
+  const wet = Object.assign({}, vm, { rainLastHour: 0.02 })
+  assert.match(content.describePage(content.PAGE.SUNRAIN, wet, { t, nowMs: NOW }).mid, /\+0\.02 in$/)
+})
+
+test('page 5: today and tomorrow from the forecast', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const forecast = fmt.toForecastViewModel(FORECAST, IMPERIAL)
+  const d = content.describePage(content.PAGE.FORECAST, vm, { t, nowMs: NOW, forecast })
+  assert.equal(d.big, '78\u00b0 / 59\u00b0')
+  assert.equal(d.mid, 'Today  \u00b7  Partly cloudy  \u00b7  10%')
+  assert.equal(d.small, 'Tomorrow 72\u00b0 / 55\u00b0  \u00b7  20%')
+})
+
+test('page 5: no forecast yet says so instead of showing blanks', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const d = content.describePage(content.PAGE.FORECAST, vm, { t, nowMs: NOW })
+  assert.equal(d.big, '--')
+  assert.equal(d.mid, 'No forecast yet.')
+  assert.equal(d.small, 'Tap refresh to fetch.')
+})
+
+test('page 1: an unnamed station falls back to its id', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = Object.assign({}, fmt.toViewModel(SAMPLE, IMPERIAL), { stationName: '' })
+  assert.equal(content.describePage(content.PAGE.TEMP, vm, { t, nowMs: NOW }).title, 'Station 12345')
+  assert.deepEqual(content.describePage(content.PAGE.TEMP, null, { t, nowMs: NOW }), {})
+})
+
+// ---------------------------------------------------------------------------
+// config, pending-check helpers
+// ---------------------------------------------------------------------------
+
 test('config helpers', async () => {
   const c = await loadEsm('utils/constants.js')
   assert.equal(c.extractStationId('12345'), '12345')
   assert.equal(c.extractStationId(' 12345 '), '12345')
-  assert.equal(
-    c.extractStationId('https://tempestwx.com/station/12345/grid'),
-    '12345'
-  )
+  assert.equal(c.extractStationId('https://tempestwx.com/station/12345/grid'), '12345')
   assert.equal(c.isConfigured(c.normalizeConfig({ stationId: '12345' })), true)
   assert.equal(c.isConfigured(c.normalizeConfig({ stationId: '' })), false)
   assert.equal(c.normalizeConfig({}).units, 'imperial')
   assert.equal(c.normalizeConfig({ units: 'weird' }).units, 'imperial')
+  assert.equal(c.normalizeConfig({}).autoRefresh, true)
+  assert.equal(c.normalizeConfig({ autoRefresh: false }).autoRefresh, false)
+  assert.notEqual(c.PENDING_KEY, c.PENDING_RESULT_KEY, 'request and answer keys differ')
 })
 
-// --- side service, with the Zepp OS runtime stubbed out -------------------
+test('pending: request and answer cannot be confused, and both expire', async () => {
+  const p = await loadEsm('utils/pending.js')
+  const now = 1000000
+  const request = p.packRequest(' 12345 ', ' abc ', now)
+  assert.deepEqual(request, { stationId: '12345', token: 'abc', at: now })
+  assert.equal(p.isRequest(request, now + 1000), true)
+  assert.equal(p.isRequest(request, now + p.REQUEST_TTL_MS + 1), false, 'an old request is dropped')
+  assert.equal(p.isRequest({ at: now }, now), false, 'a request needs a station')
+  // A request waits as long as it takes the user to open the watch app.
+  assert.ok(p.REQUEST_TTL_MS > p.ANSWER_TTL_MS)
+
+  const answer = p.packAnswer({ ok: true }, now)
+  assert.equal(p.isAnswer(answer, now + 1000), true)
+  assert.equal(p.isAnswer(answer, now + p.ANSWER_TTL_MS + 1), false)
+  assert.equal(p.isAnswer({ at: now }, now), false, 'an answer needs a result')
+  assert.equal(p.isAnswer(p.parse('not json'), now), false)
+  assert.deepEqual(p.parse('{"ok":1}'), { ok: 1 })
+  assert.equal(p.parse(''), null)
+})
+
+// ---------------------------------------------------------------------------
+// side service, with the Zepp OS runtime stubbed out
+// ---------------------------------------------------------------------------
 
 function loadSideService(responseFactory) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-side-'))
@@ -164,39 +441,6 @@ function loadSideService(responseFactory) {
       )
     }
   }
-  // KiezelPay's SDK is a real dependency of the side service; point the temp
-  // copy at this project's node_modules instead of installing it again.
-  const kpay = path.join(ROOT, 'node_modules', 'kpay-amazfit')
-  if (fs.existsSync(kpay)) {
-    fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true })
-    const kdir = path.join(dir, 'node_modules', 'kpay-amazfit')
-    fs.mkdirSync(kdir, { recursive: true })
-    fs.writeFileSync(
-      path.join(kdir, 'package.json'),
-      JSON.stringify({
-        name: 'kpay-amazfit',
-        type: 'module',
-        exports: { './app': './app/index.js', './app-side': './app-side/index.js' }
-      })
-    )
-    // Node wants the extension on relative imports; the SDK omits it.
-    const addExt = (d) => {
-      for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
-        const full = path.join(d, entry.name)
-        if (entry.isDirectory()) addExt(full)
-        else if (entry.name.endsWith('.js')) {
-          const src = fs.readFileSync(full, 'utf8').replace(/from '(\.[^']+)'/g, function (m, p) {
-            return /[.]js$/.test(p) ? m : "from '" + p + ".js'"
-          })
-          fs.writeFileSync(full, src)
-        }
-      }
-    }
-    for (const sub of ['app', 'app-side', 'shared', 'utils', 'i18n']) {
-      fs.cpSync(path.join(kpay, sub), path.join(kdir, sub), { recursive: true })
-      addExt(path.join(kdir, sub))
-    }
-  }
 
   // message-side imports @zos/utils for its logger; stub it for Node.
   const zos = path.join(dir, 'node_modules', '@zos', 'utils')
@@ -207,12 +451,13 @@ function loadSideService(responseFactory) {
     'export const log = { getLogger: () => ({ log() {}, error() {}, debug() {} }) }\nexport const px = (v) => v\n'
   )
 
-  // package.json so Node treats the copies as ESM
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module' }))
 
   // The Zepp OS runtime provides AppSideService(); here it just hands back the
   // options object so the tests can call onRequest directly.
+  globalThis.__pushed = []
   globalThis.AppSideService = (o) => {
+    o.call = (msg) => { globalThis.__pushed.push(msg) }
     globalThis.__sideOptions = o
   }
   const store = new Map()
@@ -227,30 +472,29 @@ function loadSideService(responseFactory) {
   return import('file://' + path.join(dir, 'app-side', 'index.js').replace(/\\/g, '/'))
 }
 
+function ask(method, params) {
+  return new Promise((resolve) => {
+    globalThis.__sideOptions.onRequest({ method, params: params || {} }, (err, data) => resolve(data))
+  })
+}
+
 test('side service: no station configured', async () => {
-  const mod = await loadSideService(async () => {
+  await loadSideService(async () => {
     throw new Error('should not be called')
   })
-  const opts = globalThis.__sideOptions
-  let captured = null
-  opts.onRequest({ method: 'GET_WEATHER', params: {} }, (err, data) => {
-    captured = data
-  })
-  assert.equal(captured.ok, false)
-  assert.equal(captured.error, 'NO_STATION')
+  const data = await ask('GET_WEATHER', {})
+  assert.equal(data.ok, false)
+  assert.equal(data.error, 'NO_STATION')
 })
 
 test('side service: fetches, maps and caches', async () => {
   let calledUrl = null
-  const mod = await loadSideService(async (opts) => {
+  await loadSideService(async (opts) => {
     calledUrl = opts && opts.url
     return { status: 200, body: JSON.stringify(SAMPLE) }
   })
-  const opts = globalThis.__sideOptions
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
-  const data = await new Promise((resolve) => {
-    opts.onRequest({ method: 'GET_WEATHER', params: { force: true } }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_WEATHER', { force: true })
   assert.equal(calledUrl, 'https://swd.weatherflow.com/swd/rest/observations/station/12345?token=abc')
   assert.equal(data.ok, true)
   assert.equal(data.temp, 28)
@@ -263,72 +507,119 @@ test('side service: fetches, maps and caches', async () => {
     secondCall = true
     return { status: 200, body: JSON.stringify(SAMPLE) }
   }
-  const cached = await new Promise((resolve) => {
-    opts.onRequest({ method: 'GET_WEATHER', params: {} }, (err, d) => resolve(d))
-  })
+  const cached = await ask('GET_WEATHER', {})
   assert.equal(cached.ok, true)
   assert.equal(cached.cached, true)
   assert.equal(secondCall, false)
 })
 
 test('side service: 401 becomes an auth error', async () => {
-  const mod = await loadSideService(async () => ({ status: 401, body: '{}' }))
+  await loadSideService(async () => ({ status: 401, body: '{}' }))
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'bad' }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_WEATHER', params: { force: true } }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_WEATHER', { force: true })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'AUTH')
 })
 
-test('side service: network failure keeps the last reading as stale', async () => {
-  const mod = await loadSideService(async () => {
+test('side service: a timeout is reported as a timeout, not as no signal', async () => {
+  await loadSideService(async () => {
     throw new Error('timeout')
   })
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
   const view = { stationId: '12345', temp: 20 }
   globalThis.__store.set('tempestCache', JSON.stringify({ stationId: '12345', fetchedAt: 1, view }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_WEATHER', params: { force: true } }, (err, d) => resolve(d))
+  const data = await ask('GET_WEATHER', { force: true })
+  assert.equal(data.ok, false)
+  assert.equal(data.error, 'TIMEOUT')
+  assert.match(data.message, /did not answer in time/i)
+  assert.equal(data.stale.temp, 20, 'the last reading is still shown')
+})
+
+test('side service: a dropped connection is a network error', async () => {
+  await loadSideService(async () => {
+    throw new Error('ECONNRESET')
   })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  const data = await ask('GET_WEATHER', { force: true })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'NETWORK')
-  assert.equal(data.stale.temp, 20)
+})
+
+// --- forecast --------------------------------------------------------------
+
+test('side service: FETCH_FORECAST returns two days and caches them', async () => {
+  let calledUrl = null
+  await loadSideService(async (opts) => {
+    calledUrl = opts && opts.url
+    return { status: 200, body: JSON.stringify(FORECAST) }
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
+  const data = await ask('FETCH_FORECAST', { force: true })
+  assert.match(calledUrl, /better_forecast\?station_id=12345&token=abc$/)
+  assert.equal(data.ok, true)
+  assert.equal(data.days.length, 2)
+  assert.equal(data.days[0].high, 25.4)
+  assert.ok(globalThis.__store.get('tempestForecastCache'), 'forecast cache written')
+
+  let secondCall = false
+  globalThis.fetch = async () => {
+    secondCall = true
+    return { status: 200, body: JSON.stringify(FORECAST) }
+  }
+  const cached = await ask('FETCH_FORECAST', {})
+  assert.equal(cached.ok, true)
+  assert.equal(cached.cached, true)
+  assert.equal(secondCall, false)
+})
+
+test('side service: FETCH_FORECAST keeps the last forecast when Tempest fails', async () => {
+  await loadSideService(async () => {
+    throw new Error('timeout')
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  globalThis.__store.set('tempestForecastCache', JSON.stringify({
+    stationId: '12345',
+    fetchedAt: 1,
+    view: { units: 'metric', days: [{ high: 20, low: 10, precip: 0, conditions: 'Clear' }] }
+  }))
+  const data = await ask('FETCH_FORECAST', { force: true })
+  assert.equal(data.ok, false)
+  assert.equal(data.error, 'TIMEOUT')
+  assert.equal(data.stale.days[0].high, 20)
+})
+
+test('side service: FETCH_FORECAST asks for a station and a token first', async () => {
+  let called = false
+  await loadSideService(async () => {
+    called = true
+    return { status: 200, body: JSON.stringify(FORECAST) }
+  })
+  const noStation = await ask('FETCH_FORECAST', {})
+  assert.equal(noStation.error, 'NO_STATION')
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345' }))
+  const noToken = await ask('FETCH_FORECAST', {})
+  assert.equal(noToken.error, 'NO_TOKEN')
+  assert.equal(called, false)
 })
 
 // --- settings page test button -------------------------------------------
-// The settings page cannot be relied on for HTTP, so the button hands the job
-// to the side service. These two tests pin that contract down.
 
 test('side service: TEST_CONNECTION returns a human line on success', async () => {
   await loadSideService(async () => ({ status: 200, body: JSON.stringify(SAMPLE) }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest(
-      { method: 'TEST_CONNECTION', params: { stationId: '12345', token: 'abc' } },
-      (err, d) => resolve(d)
-    )
-  })
+  const data = await ask('TEST_CONNECTION', { stationId: '12345', token: 'abc' })
   assert.equal(data.ok, true)
   assert.match(data.message, /^Connected: Backyard/)
 })
 
 test('side service: TEST_CONNECTION reports a bad station without throwing', async () => {
   await loadSideService(async () => ({ status: 404, body: '{}' }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest(
-      { method: 'TEST_CONNECTION', params: { stationId: '99999', token: 'abc' } },
-      (err, d) => resolve(d)
-    )
-  })
+  const data = await ask('TEST_CONNECTION', { stationId: '99999', token: 'abc' })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'BAD_STATION')
   assert.ok(data.message.length > 0)
 })
 
 // --- token is required ------------------------------------------------------
-// swd.weatherflow.com answers every request without a token with HTTP 401
-// (verified with curl on 2026-11-24), so a station ID alone must lead to a
-// setup prompt, not to a request that is bound to fail.
 
 test('config: station ID alone is not ready; the token is required', async () => {
   const c = await loadEsm('utils/constants.js')
@@ -348,9 +639,7 @@ test('side service: station ID only gives a NO_TOKEN setup prompt and makes no r
     return { status: 401, body: '{"status":{"status_code":401,"status_message":"UNAUTHORIZED"}}' }
   })
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345' }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_WEATHER', params: { force: true } }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_WEATHER', { force: true })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'NO_TOKEN')
   assert.match(data.message, /token/i)
@@ -363,9 +652,7 @@ test('side service: TEST_CONNECTION with station ID only asks for the token', as
     called = true
     return { status: 401, body: '{}' }
   })
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'TEST_CONNECTION', params: { stationId: '12345' } }, (err, d) => resolve(d))
-  })
+  const data = await ask('TEST_CONNECTION', { stationId: '12345' })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'NO_TOKEN')
   assert.equal(called, false)
@@ -378,32 +665,34 @@ test('side service: missing station ID gives the NO_STATION setup prompt even wi
     return { status: 200, body: JSON.stringify(SAMPLE) }
   })
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '', token: 'abc' }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_WEATHER', params: { force: true } }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_WEATHER', { force: true })
   assert.equal(data.ok, false)
   assert.equal(data.error, 'NO_STATION')
   assert.equal(called, false)
-  const t = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'TEST_CONNECTION', params: { token: 'abc' } }, (err, d) => resolve(d))
-  })
+  const t = await ask('TEST_CONNECTION', { token: 'abc' })
   assert.equal(t.error, 'NO_STATION')
 })
 
 test('watch page and settings: setup prompts for both fields, token never called optional', () => {
   const page = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
+  const po = fs.readFileSync(path.join(ROOT, 'page/i18n/en-US.po'), 'utf8')
   assert.ok(page.includes('ERR.NO_STATION'), 'watch prompts for the station ID')
   assert.ok(page.includes('ERR.NO_TOKEN'), 'watch prompts for the token')
-  assert.match(page, /No station set\./)
-  assert.match(page, /No access token set\./)
+  assert.ok(page.includes("gettext('noStationHelp')"), 'the station prompt is localized')
+  assert.ok(page.includes("gettext('noTokenHelp')"), 'the token prompt is localized')
+  for (const id of ['noStationHelp', 'noTokenHelp', 'authHelp', 'badStationHelp', 'badDataHelp']) {
+    assert.ok(po.includes('msgid "' + id + '"'), id + ' has a string')
+  }
   const settings = fs.readFileSync(path.join(ROOT, 'setting/index.js'), 'utf8')
   assert.ok(settings.includes("gettext('enterTokenFirst')"), 'settings check refuses to run without a token')
   for (const f of ['setting/i18n/en-US.po', 'README.md', 'docs/INSTALL.md', 'utils/constants.js']) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
     assert.ok(!/token[^\n]{0,40}optional|optional[^\n]{0,40}token/i.test(src), f + ' still calls the token optional')
   }
-  const po = fs.readFileSync(path.join(ROOT, 'setting/i18n/en-US.po'), 'utf8')
-  for (const id of ['token', 'enterTokenFirst', 'tokenMissing']) assert.ok(po.includes('msgid "' + id + '"'), id + ' has a string')
+  const setPo = fs.readFileSync(path.join(ROOT, 'setting/i18n/en-US.po'), 'utf8')
+  for (const id of ['token', 'enterTokenFirst', 'tokenMissing', 'autoRefresh', 'autoOn', 'autoOff']) {
+    assert.ok(setPo.includes('msgid "' + id + '"'), id + ' has a string')
+  }
 })
 
 test('settings page: the button asks the side service, it does not fetch itself', () => {
@@ -412,13 +701,41 @@ test('settings page: the button asks the side service, it does not fetch itself'
   assert.ok(!/fetch\(/.test(src), 'no direct fetch in the settings page')
 })
 
-test('support screen: shows the exact donation text with a literal $JosephWMI', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
-  const m = src.match(/const SUPPORT_TEXT = '([^']*)'/)
-  assert.ok(m, 'SUPPORT_TEXT is a plain single-quoted string (no interpolation)')
+test('settings page: the parked-check poller stops and its timer is released', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'setting/index.js'), 'utf8')
+  assert.match(src, /stopPolling\(\)\s*\{/, 'stopPolling is a real method')
+  assert.match(src, /clearInterval\(this\.state\.pollTimer\)/, 'the interval is cleared')
+  assert.match(src, /this\.clearWatchTimer\(\)/, 'the answer timeout is cleared')
+  assert.ok(src.includes('PENDING_RESULT_KEY'), 'the answer has its own key')
+  assert.ok(!/stopPolling = \(\) => \{\}/.test(src), 'no no-op stopPolling')
+})
+
+test('support screen: the exact donation text with a literal $JosephWMI', () => {
+  const po = fs.readFileSync(path.join(ROOT, 'page/i18n/en-US.po'), 'utf8')
+  const m = po.match(/msgid "supportText"\nmsgstr "(.*)"/)
+  assert.ok(m, 'supportText is a plain msgstr (no interpolation)')
   assert.equal(m[1], 'Thanks for downloading this app! To donate: CashApp: $JosephWMI')
-  assert.ok(src.includes('setText(w.supBody, SUPPORT_TEXT)'), 'body shows SUPPORT_TEXT')
-  assert.ok(src.includes("setText(w.supTitle, '')"), 'no extra title text')
+  const page = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
+  assert.ok(page.includes("gettext('supportText')"), 'body shows the translated support text')
+  assert.ok(page.includes("setText(w.supTitle, '')"), 'no extra title text')
+  assert.ok(!page.includes('${'), 'no template interpolation in the page')
+})
+
+test('watch page: localized, swipeable and auto refreshing', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
+  assert.match(src, /from 'i18n'/, 'watch strings come from gettext')
+  assert.ok(!/RETRY_TEXT/.test(src), 'the retry label is translated too')
+  assert.match(src, /onGesture\(\{/, 'swipe gestures are registered')
+  assert.match(src, /offGesture\(\)/, 'the gesture listener is released')
+  assert.match(src, /GESTURE_LEFT/)
+  assert.match(src, /GESTURE_RIGHT/)
+  assert.match(src, /AUTO_REFRESH_MS/, 'auto refresh uses the shared interval')
+  assert.match(src, /describePage\(/, 'page text comes from page/content.js')
+  assert.match(src, /setInterval\(/, 'the age line ticks while the app is open')
+  assert.match(src, /AUTO_REFRESH_MS\)/, 'the refresh timer is armed')
+  assert.match(src, /STALE_AFTER_S/, 'an old reading is marked stale as it ages')
+  // On the first page a right swipe is the system back gesture.
+  assert.match(src, /this\.state\.page === 0\) return false/)
 })
 
 // --- multi-device layout ---------------------------------------------------
@@ -472,8 +789,8 @@ test('layout: every widget fits on every supported screen', async () => {
     assert.ok(prev.x + prev.w <= refresh.x && refresh.x + refresh.w <= next.x, `buttons overlap on ${s.name}`)
     assert.ok(L.status.y + L.status.h <= L.retry.y, `status text runs into the retry button on ${s.name}`)
     assert.ok(L.supBody.y + L.supBody.h <= prev.y, `support text runs into the buttons on ${s.name}`)
-    for (let i = 0; i < 5; i++) {
-      const d = { x: dotX(L, i, 5), y: L.dots.y, w: L.dots.size, h: L.dots.size }
+    for (let i = 0; i < 6; i++) {
+      const d = { x: dotX(L, i, 6), y: L.dots.y, w: L.dots.size, h: L.dots.size }
       assert.ok(insideScreen(d, s), `dot ${i} off screen on ${s.name}`)
       if (s.round) assert.ok(insideCircle(d, s), `dot ${i} outside the round face on ${s.name}`)
     }
@@ -538,67 +855,103 @@ test('icons: same RGBA artwork at 240 and 256 px in every asset folder', () => {
 })
 
 // --- settings check relayed through storage ------------------------------
-// The settings page cannot always reach the side service, so the request is
-// parked in settings storage and collected when the watch app opens.
 
 test('side service: GET_PENDING_TEST answers a parked check and clears it', async () => {
   await loadSideService(async () => ({ status: 200, body: JSON.stringify(SAMPLE) }))
   globalThis.__store.set('tempestPendingTest', JSON.stringify({ stationId: '12345', token: 'abc', at: Date.now() }))
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_PENDING_TEST', params: {} }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_PENDING_TEST', {})
   assert.equal(data.pending, true)
   assert.equal(data.result.ok, true)
   assert.match(data.result.message, /^Connected: Backyard/)
-  const answer = globalThis.__settings.getItem('tempestPendingTest')
-  // the request is one-off: it must not fire again
-  const again = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_PENDING_TEST', params: {} }, (err, d) => resolve(d))
-  })
+
+  // The request is one-off: it must not fire again.
+  const again = await ask('GET_PENDING_TEST', {})
   assert.equal(again.pending, false)
-  // and the answer is left where the settings page can read it
-  assert.equal(JSON.parse(answer).result.ok, true)
+
+  // The answer goes to its own key; the request key is emptied.
+  const answer = JSON.parse(globalThis.__settings.getItem('tempestPendingResult'))
+  assert.equal(answer.result.ok, true)
+  assert.equal(globalThis.__settings.getItem('tempestPendingTest'), null)
+
+  // And it is pushed to a listening settings page.
+  assert.equal(globalThis.__pushed.length, 1)
+  assert.equal(globalThis.__pushed[0].method, 'TEST_RESULT')
+  assert.equal(globalThis.__pushed[0].params.ok, true)
 })
 
 test('side service: GET_PENDING_TEST does nothing when nothing is parked', async () => {
   await loadSideService(async () => {
     throw new Error('should not be called')
   })
-  const data = await new Promise((resolve) => {
-    globalThis.__sideOptions.onRequest({ method: 'GET_PENDING_TEST', params: {} }, (err, d) => resolve(d))
-  })
+  const data = await ask('GET_PENDING_TEST', {})
   assert.equal(data.pending, false)
 })
 
+test('side service: an expired parked check is not answered', async () => {
+  let called = false
+  await loadSideService(async () => {
+    called = true
+    return { status: 200, body: JSON.stringify(SAMPLE) }
+  })
+  globalThis.__store.set('tempestPendingTest', JSON.stringify({
+    stationId: '12345',
+    token: 'abc',
+    at: Date.now() - 15 * 60000
+  }))
+  const data = await ask('GET_PENDING_TEST', {})
+  assert.equal(data.pending, false)
+  assert.equal(called, false, 'an old request never reaches Tempest')
+})
+
 // --- package identity ----------------------------------------------------
-// The store rejects a package whose appId differs from the console entry, and
-// the README and manifest have drifted before. This pins them together.
 
 test('app.json: appId matches the registered console app', () => {
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   assert.equal(app.app.appId, 1138029, 'appId must match the Zepp console entry')
 })
 
-test('app.json: version code and name are consistent', () => {
+test('app.json: version code and name are consistent, and package.json agrees', () => {
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
   assert.match(app.app.version.name, /^\d+\.\d+\.\d+$/)
   assert.equal(typeof app.app.version.code, 'number')
   assert.ok(app.app.version.code >= 1)
+  assert.equal(pkg.version, app.app.version.name, 'package.json version drifts from app.json')
 })
 
-// --- KiezelPay wiring ------------------------------------------------------
-// The payment SDK is invisible when it is mis-wired: the build succeeds and the
-// support page simply does nothing. These pin the three joins that failed
-// silently during development.
+test('package.json: the declared licence has a file', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(pkg.license, 'MIT')
+  const licence = fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8')
+  assert.match(licence, /^MIT License/)
+})
 
-test('side service: every identifier it uses is imported', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'app-side', 'index.js'), 'utf8')
-  // MessageBuilder is easy to lose when the config import is rewritten, and the
-  // failure is swallowed by the surrounding try/catch.
-  if (/new MessageBuilder\(/.test(src)) {
-    assert.match(src, /import \{[^}]*MessageBuilder[^}]*\} from '\.\.\/shared\/message-side'/)
+test('docs: every release link points at the current version', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  const tag = 'v' + app.app.version.name
+  for (const f of ['README.md', 'docs/INSTALL.md', 'docs/INSTALL-ALT.md']) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
+    const refs = src.match(/releases\/(tag|download)\/v\d+\.\d+\.\d+/g) || []
+    for (const ref of refs) {
+      assert.ok(ref.indexOf('/' + tag) !== -1, f + ' points at ' + ref + ', not ' + tag)
+    }
   }
 })
 
-// The settings page could sit on "Checking… now open Tempest" for ever when
-// neither the watch nor the side service answered. A timeout must end it.
+test('package.json: no dead KiezelPay script left', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
+  assert.equal(pkg.scripts.patch, undefined)
+  for (const f of ['app-side/index.js', 'setting/index.js', 'page/index.js']) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
+    assert.ok(!/kpay|KiezelPay/i.test(src), f + ' still mentions KiezelPay')
+  }
+})
+
+// --- no raw traffic dumps (they contain the access token) ----------------
+
+test('vendored messaging: raw hex dumps of every payload are off', () => {
+  for (const f of ['shared/message.js', 'shared/message-side.js']) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
+    assert.match(src, /^const DEBUG = false$/m, f + ' logs raw payloads, including the access token')
+  }
+})

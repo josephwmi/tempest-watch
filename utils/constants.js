@@ -3,8 +3,11 @@
 
 export const SETTINGS_KEY = 'tempestConfig'
 export const CACHE_KEY = 'tempestCache'
+export const FORECAST_CACHE_KEY = 'tempestForecastCache'
 // One-off check requested from the settings page, answered by the side service.
+// Request and answer live under separate keys so neither can overwrite the other.
 export const PENDING_KEY = 'tempestPendingTest'
+export const PENDING_RESULT_KEY = 'tempestPendingResult'
 
 // Personal Access Token from tempestwx.com -> Settings -> Data Authorizations.
 // Required: swd.weatherflow.com answers every request without a token with
@@ -14,10 +17,19 @@ export const DEFAULT_CONFIG = {
   stationId: '',
   token: '',
   units: 'imperial', // 'imperial' (F, mph, inHg, in) or 'metric' (C, m/s, hPa, mm)
-  autoRefresh: true
+  autoRefresh: true // refetch while the watch app is open
 }
 
 export const API_HOST = 'https://swd.weatherflow.com/swd/rest/observations/station/'
+// https://apidocs.tempestwx.com/reference/get_better-forecast
+// -> { forecast: { daily: [...], hourly: [...] }, units: {...} }
+export const FORECAST_URL = 'https://swd.weatherflow.com/swd/rest/better_forecast'
+
+// The phone caches a reading for a minute, a forecast for half an hour.
+export const CACHE_TTL_MS = 60000
+export const FORECAST_TTL_MS = 1800000
+// How often the open watch app asks for a fresh reading when auto refresh is on.
+export const AUTO_REFRESH_MS = 300000
 
 // `message` is what we show; `status` is what the app uses.
 export const ERR = {
@@ -27,6 +39,7 @@ export const ERR = {
   AUTH: 'AUTH',
   HTTP: 'HTTP',
   NETWORK: 'NETWORK',
+  TIMEOUT: 'TIMEOUT',
   BAD_DATA: 'BAD_DATA'
 }
 

@@ -2,12 +2,14 @@ import { gettext } from 'i18n'
 import {
   DEFAULT_CONFIG,
   PENDING_KEY,
+  PENDING_RESULT_KEY,
   SETTINGS_KEY,
   extractStationId,
   hasToken,
   isConfigured,
   normalizeConfig
 } from '../utils/constants'
+import { isAnswer, packRequest, parse } from '../utils/pending'
 
 const card = {
   padding: '14px 16px',
@@ -30,6 +32,11 @@ const body = {
   lineHeight: '19px'
 }
 
+// How long a parked check waits for the watch before the button gives up.
+const ANSWER_TIMEOUT_MS = 20000
+// How often the page looks for a result the watch wrote while it was open.
+const POLL_MS = 1000
+
 function readCfg(props) {
   const raw = props.settingsStorage.getItem(SETTINGS_KEY)
   if (!raw) return normalizeConfig({})
@@ -42,6 +49,14 @@ function readCfg(props) {
 
 function storeCfg(props, cfg) {
   props.settingsStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg))
+}
+
+function readStorage(props, key) {
+  try {
+    return parse(props.settingsStorage.getItem(key))
+  } catch (e) {
+    return null
+  }
 }
 
 // Rebuilt from scratch every time so the labels and the result line always
@@ -102,7 +117,25 @@ function render(page) {
           storeCfg(props, page.state.cfg)
           page.rerender()
         }
-      })
+      }),
+      View({ style: { marginTop: '10px' } }, [
+        Select({
+          label: gettext('autoRefresh'),
+          value: cfg.autoRefresh ? 'on' : 'off',
+          options: [
+            { name: gettext('autoOn'), value: 'on' },
+            { name: gettext('autoOff'), value: 'off' }
+          ],
+          onChange: (val) => {
+            page.state.cfg = normalizeConfig(
+              Object.assign({}, page.state.cfg, { autoRefresh: val !== 'off' })
+            )
+            storeCfg(props, page.state.cfg)
+            page.rerender()
+          }
+        })
+      ]),
+      Text({ style: hint }, [gettext('autoHint')])
     ]),
     View({ style: card }, [
       Text({ style: body }, [savedLine]),
@@ -145,7 +178,10 @@ AppSettingsPage({
     cfg: DEFAULT_CONFIG,
     testing: false,
     testOk: false,
-    testResult: ''
+    testResult: '',
+    requestAt: 0,
+    watchTimer: null,
+    pollTimer: null
   },
 
   rerender() {
@@ -153,10 +189,70 @@ AppSettingsPage({
     this.state.props.rerender()
   },
 
+  clearWatchTimer() {
+    if (this.state.watchTimer && typeof clearTimeout === 'function') clearTimeout(this.state.watchTimer)
+    this.state.watchTimer = null
+  },
+
+  // Give up after a while instead of leaving the line on "checking" for ever.
+  armTimeout() {
+    this.clearWatchTimer()
+    if (typeof setTimeout !== 'function') return
+    this.state.watchTimer = setTimeout(() => {
+      this.state.watchTimer = null
+      if (!this.state.testing) return
+      this.state.testing = false
+      this.state.testOk = false
+      this.state.testResult = gettext('errNoAnswer')
+      this.rerender()
+    }, ANSWER_TIMEOUT_MS)
+  },
+
+  // The answer lives under its own key, so reading it can never destroy the
+  // request the watch has not collected yet.
+  clearAnswer() {
+    try {
+      this.state.props.settingsStorage.setItem(PENDING_RESULT_KEY, '')
+    } catch (e) {
+      // storage refused: the freshness check in readAnswer still protects us
+    }
+  },
+
+  finish(result) {
+    this.clearWatchTimer()
+    this.clearAnswer()
+    this.stopPolling()
+    this.state.testing = false
+    this.state.testOk = !!(result && result.ok)
+    this.state.testResult = (result && result.message) || ''
+    this.rerender()
+  },
+
+  readAnswer() {
+    if (!this.state.props) return
+    const answer = readStorage(this.state.props, PENDING_RESULT_KEY)
+    if (!isAnswer(answer)) return
+    // An answer written before this attempt was started belongs to an older one.
+    if (this.state.requestAt && answer.at < this.state.requestAt) return
+    this.finish(answer.result)
+  },
+
+  stopPolling() {
+    if (this.state.pollTimer && typeof clearInterval === 'function') clearInterval(this.state.pollTimer)
+    this.state.pollTimer = null
+  },
+
+  startPolling() {
+    if (typeof setInterval !== 'function') return
+    this.stopPolling()
+    this.state.pollTimer = setInterval(() => this.readAnswer(), POLL_MS)
+  },
+
   // A quick check of the station, run on the phone by the side service.
   testConnection() {
     const cfg = this.state.cfg
     if (!isConfigured(cfg)) {
+      this.state.testOk = false
       this.state.testResult = gettext('enterIdFirst')
       this.rerender()
       return
@@ -167,35 +263,28 @@ AppSettingsPage({
       this.rerender()
       return
     }
+
     // The settings page cannot rely on HTTP of its own, and the channel to the
     // side service is not always there. So the check is written as a one-off
     // request that the watch app collects: open the app on the watch while this
     // line is showing, and the result comes back here within a few seconds.
     storeCfg(this.state.props, cfg)
+    const request = packRequest(cfg.stationId, cfg.token)
+    this.state.requestAt = request.at
+    this.clearAnswer()
     try {
-      this.state.props.settingsStorage.setItem(
-        PENDING_KEY,
-        JSON.stringify({ stationId: extractStationId(cfg.stationId), token: cfg.token, at: Date.now() })
-      )
+      this.state.props.settingsStorage.setItem(PENDING_KEY, JSON.stringify(request))
     } catch (e) {
       // if this fails the direct channel below is the only way left
     }
+
     this.state.testing = true
     this.state.testOk = false
     this.state.testResult = gettext('checkingOnWatch')
     this.rerender()
 
-    // If neither the watch nor the side service answers, say so instead of
-    // leaving the line on "checking" for ever.
-    if (this.state.watchTimer && typeof clearTimeout === 'function') clearTimeout(this.state.watchTimer)
-    if (typeof setTimeout === 'function') {
-      this.state.watchTimer = setTimeout(() => {
-        if (!this.state.testing) return
-        this.state.testing = false
-        this.state.testResult = gettext('errNoAnswer')
-        this.rerender()
-      }, 20000)
-    }
+    this.armTimeout()
+    this.startPolling()
 
     // Best effort: if the channel does exist, ask straight away.
     try {
@@ -208,11 +297,7 @@ AppSettingsPage({
           .then((res) => {
             const r = (res && res.result) || {}
             if (!r.message) return
-            if (this.state.watchTimer && typeof clearTimeout === 'function') clearTimeout(this.state.watchTimer)
-            this.state.testing = false
-            this.state.testOk = !!r.ok
-            this.state.testResult = r.message
-            this.rerender()
+            this.finish(r)
           })
           .catch(() => {})
       }
@@ -220,53 +305,18 @@ AppSettingsPage({
       // No channel on this Zepp app version; the watch route above still works.
     }
   },
+
   // Fired when the side service pushes a fresh result for the watch.
   onMessage(msg) {
-    if (msg && msg.method === 'TEST_RESULT') {
-      if (this.state.watchTimer && typeof clearTimeout === 'function') clearTimeout(this.state.watchTimer)
-      this.state.testing = false
-      this.state.testOk = !!(msg.params && msg.params.ok)
-      this.state.testResult = (msg.params && msg.params.message) || ''
-      this.rerender()
-    }
-  },
-
-// A result the watch app collected while the settings page was closed.
-  startPolling() {
-    const read = () => {
-      let raw = null
-      try {
-        raw = this.state.props.settingsStorage.getItem(PENDING_KEY)
-      } catch (e) {
-        return
-      }
-      if (!raw) return
-      let parsed = null
-      try {
-        parsed = JSON.parse(raw)
-      } catch (e) {
-        return
-      }
-      const r = parsed && parsed.result
-      if (!r) return
-      // Older than a minute: the request was for a previous attempt, ignore it.
-      if (Date.now() - (parsed.at || 0) > 60000) return
-      if (this.state.watchTimer && typeof clearTimeout === 'function') clearTimeout(this.state.watchTimer)
-      this.state.testing = false
-      this.state.testOk = !!r.ok
-      this.state.testResult = r.message || ''
-      this.rerender()
-    }
-    this.stopPolling = () => {}
-    if (typeof setInterval === 'function') {
-      this.pollTimer = setInterval(read, 1000)
-    }
+    if (msg && msg.method === 'TEST_RESULT') this.finish(msg.params)
   },
 
   build(props) {
     this.state.props = props
     this.state.cfg = readCfg(props)
-    if (!this.pollTimer) this.startPolling()
+    // A result the watch app collected while the settings page was closed.
+    this.readAnswer()
+    this.startPolling()
     return render(this)
   }
 })

@@ -22,6 +22,18 @@ msgstr "Imperial (F, mph, inHg, in)"
 msgid "unitsMetric"
 msgstr "Metric (C, m/s, hPa, mm)"
 
+msgid "autoRefresh"
+msgstr "Refresh while open"
+
+msgid "autoOn"
+msgstr "On (every 5 minutes)"
+
+msgid "autoOff"
+msgstr "Off (refresh button only)"
+
+msgid "autoHint"
+msgstr "When on, the watch fetches a new reading every five minutes while Tempest is open. Turn it off to save battery and update with the middle button instead."
+
 msgid "savedStation"
 msgstr "Saved. Station ID:"
 

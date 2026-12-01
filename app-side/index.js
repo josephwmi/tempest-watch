@@ -1,16 +1,22 @@
 import { BaseSideService, settingsLib } from '@zeppos/zml/base-side'
 import {
   API_HOST,
-  PENDING_KEY,
   CACHE_KEY,
+  CACHE_TTL_MS,
   ERR,
+  FORECAST_CACHE_KEY,
+  FORECAST_TTL_MS,
+  FORECAST_URL,
+  PENDING_KEY,
+  PENDING_RESULT_KEY,
   SETTINGS_KEY,
   extractStationId,
   hasToken,
   isConfigured,
   normalizeConfig
 } from '../utils/constants'
-import { toViewModel } from '../utils/format'
+import { toForecastViewModel, toViewModel } from '../utils/format'
+import { packAnswer, parse, isRequest } from '../utils/pending'
 
 function readConfig() {
   const raw = settingsLib.getItem(SETTINGS_KEY)
@@ -22,8 +28,8 @@ function readConfig() {
   }
 }
 
-function readCache() {
-  const raw = settingsLib.getItem(CACHE_KEY)
+function readStore(key) {
+  const raw = settingsLib.getItem(key)
   if (!raw) return null
   try {
     return JSON.parse(raw)
@@ -32,72 +38,104 @@ function readCache() {
   }
 }
 
-function writeCache(payload) {
+function writeStore(key, payload) {
   try {
-    settingsLib.setItem(CACHE_KEY, JSON.stringify(payload))
+    settingsLib.setItem(key, JSON.stringify(payload))
   } catch (e) {
     // cache is best effort
   }
 }
 
-function buildUrl(cfg) {
+function removeStore(key) {
+  try {
+    settingsLib.removeItem(key)
+  } catch (e) {
+    // nothing else to do
+  }
+}
+
+function buildObservationUrl(cfg) {
   const id = encodeURIComponent(extractStationId(cfg.stationId))
   // WeatherFlow requires a token on every request; it accepts ?token=... or a
   // Bearer header. Use the query form because it is what their own examples show.
   return API_HOST + id + '?token=' + encodeURIComponent(cfg.token)
 }
 
-// One call to Tempest, mapped to { ok: true, payload } or { ok: false, error, message }.
-function fetchObservation(cfg) {
-  const url = buildUrl(cfg)
-  const timeout = 12000
+function buildForecastUrl(cfg) {
+  const id = encodeURIComponent(extractStationId(cfg.stationId))
+  return FORECAST_URL + '?station_id=' + id + '&token=' + encodeURIComponent(cfg.token)
+}
+
+// Shared response handling: HTTP status and Tempest's own status_code both
+// become one of our error codes.
+function readResponse(response, cfg) {
+  const status = response && response.status
+  let body = response && response.body
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body)
+    } catch (e) {
+      body = null
+    }
+  }
+  if (status === 401 || status === 403) {
+    return { ok: false, error: ERR.AUTH, message: 'Tempest rejected the access token' }
+  }
+  if (status === 404) {
+    return { ok: false, error: ERR.BAD_STATION, message: 'Station ' + cfg.stationId + ' not found' }
+  }
+  if (status && status >= 400) {
+    return { ok: false, error: ERR.HTTP, message: 'Tempest returned HTTP ' + status }
+  }
+  const apiStatus = body && body.status && body.status.status_code
+  if (apiStatus && apiStatus !== 0) {
+    return {
+      ok: false,
+      error: apiStatus === 401 ? ERR.AUTH : ERR.HTTP,
+      message: (body.status && body.status.status_message) || 'Tempest API error'
+    }
+  }
+  if (!body) {
+    return { ok: false, error: ERR.BAD_DATA, message: 'Tempest returned an empty body' }
+  }
+  return { ok: true, payload: body }
+}
+
+function requestJson(url, cfg) {
   return fetch({
     url: url,
     method: 'GET',
     headers: { Accept: 'application/json' },
-    timeout: timeout
+    timeout: 12000
   })
     .then(function (response) {
-      const status = response && response.status
-      let body = response && response.body
-      if (typeof body === 'string') {
-        try {
-          body = JSON.parse(body)
-        } catch (e) {
-          body = null
-        }
-      }
-      if (status === 401 || status === 403) {
-        return { ok: false, error: ERR.AUTH, message: 'Tempest rejected the access token' }
-      }
-      if (status === 404) {
-        return { ok: false, error: ERR.BAD_STATION, message: 'Station ' + cfg.stationId + ' not found' }
-      }
-      if (status && status >= 400) {
-        return { ok: false, error: ERR.HTTP, message: 'Tempest returned HTTP ' + status }
-      }
-      if (!body || !Array.isArray(body.obs) || body.obs.length === 0) {
-        return { ok: false, error: ERR.BAD_DATA, message: 'No observations in response' }
-      }
-      const apiStatus = body.status && body.status.status_code
-      if (apiStatus && apiStatus !== 0) {
-        return {
-          ok: false,
-          error: apiStatus === 401 ? ERR.AUTH : ERR.HTTP,
-          message: (body.status && body.status.status_message) || 'Tempest API error'
-        }
-      }
-      return { ok: true, payload: body }
+      return readResponse(response, cfg)
     })
     .catch(function (error) {
       const msg = (error && (error.message || error.toString())) || 'unknown'
-      const timedOut = /timeout|timed out/i.test(msg)
-      return {
-        ok: false,
-        error: timedOut ? ERR.NETWORK : ERR.NETWORK,
-        message: timedOut ? 'Tempest did not answer in time' : 'No connection to Tempest'
+      // A request that timed out is a different problem from no connection at
+      // all: the watch says so instead of blaming the phone's signal.
+      if (/timeout|timed out/i.test(msg)) {
+        return { ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' }
       }
+      return { ok: false, error: ERR.NETWORK, message: 'No connection to Tempest' }
     })
+}
+
+// One call to Tempest, mapped to { ok: true, payload } or { ok: false, error, message }.
+function fetchObservation(cfg) {
+  return requestJson(buildObservationUrl(cfg), cfg).then(function (result) {
+    if (!result.ok) return result
+    const body = result.payload
+    if (!Array.isArray(body.obs) || body.obs.length === 0) {
+      return { ok: false, error: ERR.BAD_DATA, message: 'No observations in response' }
+    }
+    return result
+  })
+}
+
+function fetchForecast(cfg) {
+  return requestJson(buildForecastUrl(cfg), cfg)
 }
 
 function getWeather(res, force) {
@@ -120,9 +158,9 @@ function getWeather(res, force) {
     })
     return
   }
-  const cache = readCache()
+  const cache = readStore(CACHE_KEY)
   const fresh = cache && cache.stationId === cfg.stationId &&
-    Date.now() - (cache.fetchedAt || 0) < 60000
+    Date.now() - (cache.fetchedAt || 0) < CACHE_TTL_MS
   if (!force && fresh) {
     res(null, Object.assign({ ok: true, cached: true, config: cfg }, cache.view))
     return
@@ -145,8 +183,42 @@ function getWeather(res, force) {
       res(null, { ok: false, error: ERR.BAD_DATA, message: 'Could not read the observation', config: cfg })
       return
     }
-    const entry = { stationId: cfg.stationId, fetchedAt: Date.now(), view: view }
-    writeCache(entry)
+    writeStore(CACHE_KEY, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
+    res(null, Object.assign({ ok: true, config: cfg }, view))
+  })
+}
+
+// The daily forecast the watch's last page shows. Cached far longer than the
+// reading: Tempest refreshes it a few times an hour at most.
+function getForecast(res, force) {
+  const cfg = readConfig()
+  if (!isConfigured(cfg)) {
+    res(null, { ok: false, error: ERR.NO_STATION, message: 'Set your Tempest station ID in the Zepp app', config: cfg })
+    return
+  }
+  if (!hasToken(cfg)) {
+    res(null, { ok: false, error: ERR.NO_TOKEN, message: 'Set your Tempest access token in the Zepp app', config: cfg })
+    return
+  }
+  const cache = readStore(FORECAST_CACHE_KEY)
+  const fresh = cache && cache.stationId === cfg.stationId &&
+    Date.now() - (cache.fetchedAt || 0) < FORECAST_TTL_MS
+  if (!force && fresh) {
+    res(null, Object.assign({ ok: true, cached: true, config: cfg }, cache.view))
+    return
+  }
+  fetchForecast(cfg).then(function (result) {
+    if (!result.ok) {
+      const stale = cache && cache.stationId === cfg.stationId ? cache.view : null
+      res(null, { ok: false, error: result.error, message: result.message, config: cfg, stale: stale })
+      return
+    }
+    const view = toForecastViewModel(result.payload, cfg)
+    if (!view) {
+      res(null, { ok: false, error: ERR.BAD_DATA, message: 'No daily forecast in the response', config: cfg })
+      return
+    }
+    writeStore(FORECAST_CACHE_KEY, { stationId: cfg.stationId, fetchedAt: Date.now(), view: view })
     res(null, Object.assign({ ok: true, config: cfg }, view))
   })
 }
@@ -177,7 +249,7 @@ function testConnection(res, params) {
     }
     const view = toViewModel(result.payload, cfg)
     if (!view) {
-      res(null, { ok: false, message: 'The station answered but the reading was empty.' })
+      res(null, { ok: false, error: ERR.BAD_DATA, message: 'The station answered but the reading was empty.' })
       return
     }
     const t = view.temp === null ? '--' : Math.round(view.temp) + view.tempUnit
@@ -193,7 +265,7 @@ function testConnection(res, params) {
 
 // The settings page cannot always reach this service, so it leaves the check it
 // wants in settings storage. The watch app asks for it the moment it opens, and
-// the answer is written back for the settings page to show.
+// the answer is written under its own key for the settings page to show.
 function takePendingTest() {
   let raw = null
   try {
@@ -201,40 +273,37 @@ function takePendingTest() {
   } catch (e) {
     return null
   }
-  if (!raw) return null
-  try {
-    settingsLib.removeItem(PENDING_KEY)
-  } catch (e) {
-    settingsLib.setItem(PENDING_KEY, '')
-  }
-  try {
-    return JSON.parse(raw)
-  } catch (e) {
-    return null
-  }
+  const request = parse(raw)
+  removeStore(PENDING_KEY)
+  if (!isRequest(request)) return null
+  return request
 }
 
 function answerPendingTest(result) {
   try {
-    settingsLib.setItem(PENDING_KEY, JSON.stringify({ result: result, at: Date.now() }))
+    settingsLib.setItem(PENDING_RESULT_KEY, JSON.stringify(packAnswer(result)))
   } catch (e) {
     // nothing else to do; the settings page will simply not see a result
   }
 }
 
-function getPendingTest(res) {
+function getPendingTest(res, service) {
   const pending = takePendingTest()
-  if (!pending || !pending.stationId) {
+  if (!pending) {
     res(null, { pending: false })
     return
   }
+  // The service is passed in so the answer can also be pushed to a listening
+  // settings page; `this` used to be undefined here and the push never happened.
   testConnection(
     function (err, data) {
       if (err) return
       answerPendingTest(data)
       res(null, { pending: true, result: data })
       try {
-        this.call({ method: 'TEST_RESULT', params: data })
+        if (service && typeof service.call === 'function') {
+          service.call({ method: 'TEST_RESULT', params: data })
+        }
       } catch (e) {
         // the settings page may not be listening; the stored answer covers that
       }
@@ -253,12 +322,14 @@ AppSideService(
     onRequest(req, res) {
       if (req.method === 'GET_WEATHER') {
         getWeather(res, req.params && req.params.force)
+      } else if (req.method === 'FETCH_FORECAST') {
+        getForecast(res, req.params && req.params.force)
       } else if (req.method === 'GET_CONFIG') {
         getConfig(res)
       } else if (req.method === 'TEST_CONNECTION') {
         testConnection(res, req.params)
       } else if (req.method === 'GET_PENDING_TEST') {
-        getPendingTest(res)
+        getPendingTest(res, this)
       } else {
         res({ message: 'unknown method ' + req.method })
       }

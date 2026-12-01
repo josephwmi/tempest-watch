@@ -13,7 +13,7 @@ gust, pressure and trend, UV, solar, rain today and lightning.
   watch itself has no internet
 - Settings page: `setting/index.js` — where you enter the station ID and access token
 - Mapping and unit conversion: `utils/format.js` (pure JS, unit tested)
-- Tests: `npm test` (30 tests, no watch needed)
+- Tests: `npm test` (no watch needed)
 
 ## How it works
 
@@ -30,21 +30,28 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
   watch app is instant and a dropped connection shows the old numbers rather than
   an empty screen.
 - A fetch is only made if the cache is older than 60 seconds; the middle button on
-  the watch forces one.
+  the watch forces one. With **Refresh while open** on (the default) the watch also
+  refetches every five minutes, and the "2m ago" line keeps counting up while the
+  reading is on screen instead of freezing at the moment it arrived.
+- The daily forecast comes from Tempest's `better_forecast` endpoint, cached for
+  half an hour and shown on its own screen.
 - Errors are shown as words on the watch: no station set, no token set, token rejected, station
   not found, no reading, no connection.
 
 ## Screens on the watch
 
-Swipe or tap `<` / `>` to page through four screens; the dots at the bottom show
-which one you are on.
+Swipe left/right or tap `<` / `>` to page through six screens; the dots at the
+bottom show which one you are on. A right swipe on the first page closes the app,
+the way a back swipe does everywhere else in Zepp OS.
 
 | Page | Big number | Under it |
 |---|---|---|
 | 1 Temperature | current temp | feels-like + comfort word |
 | 2 Wind | average wind | direction (cardinal + degrees), gust |
 | 3 Air | humidity | dew point, pressure + trend |
-| 4 Sun & rain | UV index | rain today, lightning in the last hour or solar |
+| 4 Sun & rain | UV index | rain today (+ last hour), lightning count/distance or solar |
+| 5 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low |
+| 6 Support | the thank-you note | |
 
 | Round watch | Square watch |
 |:---:|:---:|
@@ -60,7 +67,8 @@ The package is published as a public GitHub release, so there is nothing to host
 
 - Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.1.0>
 - Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.1.0/tempest-watch-balance2.zab>
-- QR: `docs/install-qr.png`
+- QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
+  `docs/install-qr.png`, which is not committed because it is generated on demand.
 
 Zepp app › Profile › your watch › Developer Mode › QR scanner, and scan that
 image. Full walkthrough: **[docs/INSTALL.md](docs/INSTALL.md)**.
@@ -72,8 +80,8 @@ If the QR scanner refuses the package, use **[docs/INSTALL-ALT.md](docs/INSTALL-
 
 Step-by-step, including the QR code: **[docs/INSTALL.md](docs/INSTALL.md)**.
 The short version: turn on developer mode (seven taps on the Zepp logo), put the
-`.zab` at a public https URL, `node scripts/make-qr.cjs <that URL>`, then scan
-`docs/install-qr.png` with the watch's QR scanner.
+`.zab` at a public https URL, `node scripts/make-qr.cjs <that URL>`, then scan the
+`docs/install-qr.png` it writes with the watch's QR scanner.
 
 ## Setup
 
@@ -83,7 +91,8 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 3. **Personal access token (required)** — tempestwx.com › Settings › Data Authorizations › Create
    Token. Tempest's API answers every request without a token with HTTP 401, so the
    app fetches nothing until both the station ID and the token are set.
-4. Pick **imperial** or **metric**.
+4. Pick **imperial** or **metric**, and whether the watch should refresh every
+   five minutes while the app is open.
 5. Tap **Test connection** — it should come back with your station name and a
    reading.
 
@@ -91,7 +100,7 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 
 ```bash
 npm install
-npm test          # 30 tests: mapping, side service, settings page, access token, layout on every screen size, icons
+npm test          # mapping, side service, settings relay, access token, layout on every screen size, icons
 npx zeus build    # writes dist/1138029-Tempest-2.1.0-<timestamp>.zab
 ```
 
@@ -140,6 +149,9 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
   the conversion itself.
 - The observation endpoint has no sky-condition text ("partly cloudy"), so the
   one-line condition at the top is derived from rain, lightning, solar and UV.
+  The forecast screen shows Tempest's own condition words, which are English only.
+- Forecast values are converted like the reading: `better_forecast` may answer in
+  the station's own units, so `units.units_temp` is honoured before converting.
 - App ID `1138029` is the app ID registered in the Zepp developer console; the package,
   the console entry and this README must always agree. Change it in one place
   only — `app.json` — and rebuild.
@@ -155,10 +167,11 @@ Current version: **2.1.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, bump `app.version.code` and `app.version.name` in
-`app.json`, then run `node scripts/release-notes.cjs` to print the version lines
-this README should carry. That script reads `app.json` rather than trusting these
-words, so the README can be checked instead of hoped for.
+`app.json`, then run `node scripts/release-notes.cjs --write`. That script reads
+`app.json` rather than trusting these words: it updates this README, both install
+guides and `package.json`, and `npm run check` (run by CI) fails if any of them
+have drifted again.
 
 ## Support screen
 
-The fifth screen is a static thank-you that reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.
+The sixth and last screen is a static thank-you that reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.

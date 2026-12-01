@@ -6,6 +6,13 @@
 //   -> { status, station_id, station_name, station_units, obs: [ { ... } ] }
 // The observation object is always metric/SI (C, m/s, hPa, mm); the station's own
 // unit preference only comes back in station_units, so we convert here.
+//
+// Forecast: GET https://swd.weatherflow.com/swd/rest/better_forecast?station_id=..&token=..
+//   -> { status, forecast: { daily: [ { air_temp_high, air_temp_low, precip_probability,
+//        conditions } ], hourly: [ ... ] }, units: { units_temp, ... } }
+//
+// Labels come back as translation keys ('daylight', 'mild', 'rising'), never as
+// English words: the watch page is the only place that knows the user's language.
 
 const CARDINALS = [
   'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
@@ -55,16 +62,21 @@ export function dewPointC(tC, rh) {
   return (b * g) / (a - g)
 }
 
+// Translation key, not English: the page maps it through gettext.
 export function pressureTrendWord(trend) {
-  if (trend === 'rising') return 'Rising'
-  if (trend === 'falling') return 'Falling'
-  if (trend === 'steady') return 'Steady'
+  if (trend === 'rising') return 'rising'
+  if (trend === 'falling') return 'falling'
+  if (trend === 'steady') return 'steady'
   return ''
 }
 
-function formatAge(epochSeconds, nowMs) {
-  if (!epochSeconds) return ''
-  const mins = Math.round((nowMs / 1000 - epochSeconds) / 60)
+// How long ago an epoch-second timestamp was. The watch calls this on every
+// repaint, so the age moves forward while the app stays open.
+export function formatAge(epochSeconds, nowMs) {
+  const epoch = num(epochSeconds)
+  if (!epoch) return ''
+  const now = typeof nowMs === 'number' ? nowMs : Date.now()
+  const mins = Math.round((now / 1000 - epoch) / 60)
   if (mins < 1) return 'now'
   if (mins < 60) return mins + 'm ago'
   const hrs = Math.floor(mins / 60)
@@ -79,9 +91,9 @@ export function pickObservation(payload) {
 }
 
 // Main entry: raw API payload -> view model for the watch.
-// `nowMs` is injectable so the tests can pin it.
+// `nowMs` is injectable so the tests can pin it. No age is stored in the view
+// model: a cached reading would then always read as fresh.
 export function toViewModel(payload, cfg, nowMs) {
-  const now = nowMs || Date.now()
   const obs = pickObservation(payload)
   if (!obs) return null
 
@@ -99,12 +111,13 @@ export function toViewModel(payload, cfg, nowMs) {
   const uv = num(obs.uv)
   const solar = num(obs.solar_radiation)
   const dayRainMm = num(obs.precip_accum_local_day)
+  const hourRainMm = num(obs.precip_accum_last_1hr)
+  const strikeKm = num(obs.lightning_strike_last_distance)
 
   return {
     stationId: payload.station_id || (cfg && cfg.stationId) || '',
     stationName: payload.station_name || '',
     updatedAt: obs.timestamp || 0,
-    age: formatAge(obs.timestamp, now),
     units: imperial ? 'imperial' : 'metric',
 
     temp: round(imperial ? cToF(tC) : tC, 1),
@@ -128,43 +141,69 @@ export function toViewModel(payload, cfg, nowMs) {
     uv: uv === null ? null : round(uv, 1),
     solar: solar === null ? null : Math.round(solar),
     rainDay: round(imperial ? mmToIn(dayRainMm) : dayRainMm, 2),
+    rainLastHour: round(imperial ? mmToIn(hourRainMm) : hourRainMm, 2),
     rainUnit: imperial ? 'in' : 'mm',
-    rainLastHour: round(imperial ? mmToIn(num(obs.precip_accum_last_1hr)) : num(obs.precip_accum_last_1hr), 2),
 
     strikesLastHour: num(obs.lightning_strike_count_last_1hr) || 0,
-    lastStrikeMiles: (function () {
-      const km = num(obs.lightning_strike_last_distance)
-      if (km === null) return null
-      return round(imperial ? km * 0.621371 : km, imperial ? 1 : 1)
-    })(),
+    lastStrikeDistance: strikeKm === null ? null : round(imperial ? strikeKm * 0.621371 : strikeKm, 1),
+    lastStrikeUnit: imperial ? 'mi' : 'km',
     lastStrikeEpoch: num(obs.lightning_strike_last_epoch) || 0
   }
 }
 
-// Short condition line for the top of the screen, e.g. "Rain", "Partly cloudy".
+// Daily forecast -> the two days the watch has room for.
+// The endpoint may answer in the station's own units, so `units.units_temp` is
+// honoured before converting to the app's configured unit.
+export function toForecastViewModel(payload, cfg) {
+  if (!payload || !payload.forecast) return null
+  const daily = Array.isArray(payload.forecast.daily) ? payload.forecast.daily : []
+  if (daily.length === 0) return null
+
+  const imperial = !cfg || cfg.units !== 'metric'
+  const apiTempUnit = String((payload.units && payload.units.units_temp) || 'c').toLowerCase()
+  const apiIsF = apiTempUnit === 'f'
+  const toC = (v) => {
+    const n = num(v)
+    if (n === null) return null
+    return apiIsF ? (n - 32) * 5 / 9 : n
+  }
+  const convert = (v) => round(imperial ? cToF(toC(v)) : toC(v), 1)
+
+  return {
+    units: imperial ? 'imperial' : 'metric',
+    days: daily.slice(0, 2).map((day) => ({
+      high: convert(day.air_temp_high),
+      low: convert(day.air_temp_low),
+      precip: num(day.precip_probability),
+      conditions: day.conditions || ''
+    }))
+  }
+}
+
+// Translation key for the one-line condition at the top of the screen.
 // Tempest's observation endpoint has no sky-condition text, so this is derived
 // from rain, lightning, daylight and UV only.
 export function conditionLabel(vm) {
   if (!vm) return ''
-  if (vm.strikesLastHour > 0) return 'Thunderstorm'
-  if (vm.rainLastHour !== null && vm.rainLastHour > 0) return 'Raining'
-  if (vm.solar !== null && vm.solar > 120) return 'Daylight'
-  if (vm.solar !== null && vm.solar > 5) return 'Dusk / dawn'
-  return 'Night'
+  if (vm.strikesLastHour > 0) return 'thunderstorm'
+  if (vm.rainLastHour !== null && vm.rainLastHour > 0) return 'raining'
+  if (vm.solar !== null && vm.solar > 120) return 'daylight'
+  if (vm.solar !== null && vm.solar > 5) return 'duskDawn'
+  return 'night'
 }
 
-// A one-word verdict on whether it is worth going outside right now.
+// Translation key for a one-word verdict on whether it is worth going outside.
 export function comfortLabel(vm) {
   if (!vm || vm.temp === null) return ''
   const tF = vm.units === 'imperial' ? vm.temp : cToF(vm.temp)
-  if (vm.strikesLastHour > 0) return 'Stay in'
-  if (tF >= 95 || tF <= 15) return 'Extreme'
-  if (tF >= 85 && vm.humidity !== null && vm.humidity >= 60) return 'Muggy'
+  if (vm.strikesLastHour > 0) return 'stayIn'
+  if (tF >= 95 || tF <= 15) return 'extreme'
+  if (tF >= 85 && vm.humidity !== null && vm.humidity >= 60) return 'muggy'
   if (tF <= 35 && vm.wind !== null) {
     const mph = vm.units === 'imperial' ? vm.wind : mpsToMph(vm.wind)
-    if (mph >= 12) return 'Bitter wind'
+    if (mph >= 12) return 'bitterWind'
   }
-  if (tF >= 60 && tF <= 82 && vm.rainLastHour === 0) return 'Pleasant'
-  if (tF < 50) return 'Chilly'
-  return 'Mild'
+  if (tF >= 60 && tF <= 82 && vm.rainLastHour === 0) return 'pleasant'
+  if (tF < 50) return 'chilly'
+  return 'mild'
 }

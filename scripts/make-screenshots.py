@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'screenshots')
 SIZE = 360
 SS = 4  # supersampling for smooth edges
+PAGES = 6  # page/content.js PAGES: the dots row must match the app
 
 BG, TEXT, DIM, ACCENT, BTN = '#000000', '#ffffff', '#8a94a6', '#4dd0e1', '#1b2430'
 FONT = '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf'
@@ -38,12 +39,12 @@ import('data:text/javascript,' + encodeURIComponent(src)).then((m) => {
   const out = {}
   for (const [k, round] of [['round', true], ['square', false]]) {
     const L = m.computeLayout(%d, %d, round)
-    L.dotXs = [0, 1, 2, 3, 4].map((i) => m.dotX(L, i, 5))
+    L.dotXs = Array.from({ length: %d }, (_, i) => m.dotX(L, i, %d))
     out[k] = L
   }
   console.log(JSON.stringify(out))
 })
-""" % (SIZE, SIZE)
+""" % (SIZE, SIZE, PAGES, PAGES)
 
 
 def layouts():

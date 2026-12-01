@@ -40,7 +40,7 @@ Zeus CLI can push straight to a bridged watch. Nothing is hosted, nothing is sca
    For the finished bundle instead of a dev preview:
 
    ```bash
-   npx zeus install --path dist/tempest-watch-balance2.zab --target "<your watch, e.g. Amazfit Balance 2>"
+   npx zeus install --path "dist/1138029-Tempest-2.1.0-<timestamp>.zab" --target "<your watch, e.g. Amazfit Balance 2>"
    ```
 
 ---
@@ -69,10 +69,10 @@ account you may not want to create.
 I could not reproduce it here — it comes from the Zepp app's own scanner, before any
 of the file's contents are used. What I ruled out:
 
-- **The link** — the release asset downloads 125 KB anonymously, byte-identical to the build.
+- **The link** — the release asset downloads about 1.4 MB anonymously, byte-identical to the build.
 - **The QR image** — regenerated from the real URL; the encoded string is correct.
 - **The package header** — appId is in Zepp's public range and the runtime targets
-  API 4.0; the values are confirmed inside both device bundles.
+  API 3.0; the values are confirmed inside both device bundles.
 - **Two more appIds since** — v1.2.0 and v1.3.0, in case one collides with something
   already on the watch.
 
@@ -84,5 +84,6 @@ in the programme that permits `zpkd1://` links at all. Route 1 sidesteps all of 
 
 ## Which file to use
 
-`tempest-watch/dist/tempest-watch-balance2.zab` — also at
-<https://github.com/josephwmi/tempest-watch/releases/download/v1.3.0/tempest-watch-balance2.zab>
+`tempest-watch/dist/1138029-Tempest-2.1.0-<timestamp>.zab`, renamed to
+`tempest-watch-balance2.zab` when you upload it — also at
+<https://github.com/josephwmi/tempest-watch/releases/download/v2.1.0/tempest-watch-balance2.zab>

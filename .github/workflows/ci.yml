@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Version and release links agree with app.json
+        run: npm run check
+
+      - name: Build the watch package
+        run: npx zeus build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tempest-watch-zab
+          path: dist/*.zab
+          if-no-files-found: error

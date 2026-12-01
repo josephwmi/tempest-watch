@@ -11,6 +11,7 @@
     --text: #e8edf4;
     --dim: #8a94a6;
     --accent: #4dd0e1;
+    --warn: #ffb74d;
     --btn: #1b2430;
   }
   * { box-sizing: border-box; }
@@ -44,7 +45,8 @@
   }
   section { margin-bottom: 42px; }
 
-  /* ---- watch face: 480 design px shown at 260px (x0.5417) ---- */
+  /* ---- watch face: 480 design px shown at 260px (x0.5417) ----
+     Positions below come from page/metrics.js (computeLayout, round 480). */
   .screens { display: flex; flex-wrap: wrap; gap: 26px; }
   .screen { width: 260px; }
   .watch {
@@ -56,16 +58,37 @@
   .cap { margin-top: 13px; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
   .cap b { display: block; color: var(--text); font-size: 13.5px; font-weight: 600; margin-bottom: 3px; }
 
-  .w-title { color: var(--dim); font-size: 11.9px; left: 21.7px; width: 216.7px; }
-  .w-cond { color: var(--accent); font-size: 11.9px; left: 21.7px; width: 216.7px; }
-  .w-big { color: #fff; font-weight: 300; letter-spacing: -0.02em; }
+  .w-title { color: var(--dim); font-size: 11.9px; left: 54.2px; width: 151.7px; }
+  .w-cond { color: var(--accent); font-size: 11.9px; left: 37.9px; width: 184.2px; }
+  .w-cond.stale { color: var(--warn); }
+  .w-big, .w-temp { color: #fff; font-weight: 300; letter-spacing: -0.02em; }
   .w-line { color: #fff; }
-  .w-btn {
-    background: var(--btn); border-radius: 25.2px; color: #fff;
-    display: flex; align-items: center; justify-content: center; font-size: 14px;
-    height: 31.4px; width: 81.2px;
+
+  .w-temp { left: 16.3px; width: 227.5px; top: 52px; height: 65px; line-height: 65px; font-size: 49.8px; }
+  .w-feels { left: 21.7px; width: 216.7px; top: 115.9px; font-size: 13px; color: var(--dim); }
+  .w-big { left: 16.3px; width: 227.5px; top: 59.6px; height: 43.3px; line-height: 43.3px; font-size: 33.6px; }
+  .w-mid { left: 21.7px; width: 216.7px; top: 100.8px; font-size: 15.2px; color: var(--accent); }
+  .w-small { left: 21.7px; width: 216.7px; top: 120.3px; font-size: 13px; color: var(--dim); }
+
+  /* Status block (no reading yet) and the support note: both wrap and centre. */
+  .w-status, .w-note {
+    display: flex; align-items: center; justify-content: center;
+    left: 27.1px; width: 205.8px; line-height: 1.35;
   }
-  .w-dot { width: 3.3px; height: 3.3px; border-radius: 50%; background: var(--btn); }
+  .w-status { top: 52px; height: 70.4px; font-size: 14.1px; color: var(--text); }
+  .w-note { top: 56.3px; height: 81.3px; font-size: 11.9px; color: var(--dim); }
+
+  /* Three round buttons, centred as a row. */
+  .btns { left: 0; width: 100%; top: 160.3px; display: flex; justify-content: center; gap: 8.7px; }
+  .btns span {
+    width: 59.6px; height: 31.4px; border-radius: 15.7px; background: var(--btn);
+    display: flex; align-items: center; justify-content: center; font-size: 14.1px; color: #fff;
+  }
+
+  /* Six page dots, centred under the buttons. */
+  .dots { left: 0; width: 100%; top: 205.8px; display: flex; justify-content: center; gap: 9.75px; }
+  .dots i { width: 3.3px; height: 3.3px; border-radius: 50%; background: var(--btn); }
+  .dots i.on { background: var(--accent); }
 
   /* ---- phone settings: the Zepp app's own page, 1:1 ---- */
   .phone {
@@ -114,47 +137,38 @@
       <h1>Tempest — Amazfit Balance 2</h1>
       <p>
         Live conditions from a WeatherFlow Tempest station, on your wrist.
-        <b>Round 480 × 480 AMOLED</b>, Zepp OS 5, version 1.5.0.
+        <b>Round 480 × 480 AMOLED</b>, Zepp OS 5, version 2.1.0.
+        Six screens you swipe through: temperature, wind, air, sun and rain, forecast, support.
         The watch has no internet: the phone fetches, the watch draws.
       </p>
     </div>
   </header>
 
   <section>
-    <h2>The four screens</h2>
+    <h2>The six screens</h2>
     <div class="screens">
 
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Daylight · 12s ago</div>
-          <div class="w-big" style="top:52px;left:16.3px;width:227.5px;height:65px;line-height:65px;font-size:49.8px">24°C</div>
-          <div class="w-line" style="top:115.9px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">Feels 25°C · Pleasant</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px;background:var(--accent)"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px"></div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-temp">24°C</div>
+          <div class="w-feels">Feels 25°C  ·  Pleasant</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
-        <div class="cap"><b>1 · Temperature</b>What you leave it on. Condition is derived: sunlight, rain, lightning.</div>
+        <div class="cap"><b>1 · Temperature</b>What you leave it on. Condition and age above, comfort word under the number.</div>
       </div>
 
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Daylight · 12s ago</div>
-          <div class="w-big" style="top:59.6px;left:16.3px;width:227.5px;height:43.3px;line-height:43.3px;font-size:33.6px">3.4 m/s</div>
-          <div class="w-line" style="top:100.7px;left:21.7px;width:216.7px;font-size:15.2px;color:var(--accent)">NW  315°</div>
-          <div class="w-line" style="top:120.2px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">Gust 5.1 m/s</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px;background:var(--accent)"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px"></div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-big">3.4 m/s</div>
+          <div class="w-mid">NW  ·  315°</div>
+          <div class="w-small">Gust 5.1 m/s</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>2 · Wind</b>Average, compass direction with degrees, and the gust.</div>
       </div>
@@ -162,37 +176,51 @@
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Daylight · 12s ago</div>
-          <div class="w-big" style="top:59.6px;left:16.3px;width:227.5px;height:43.3px;line-height:43.3px;font-size:33.6px">58%</div>
-          <div class="w-line" style="top:100.7px;left:21.7px;width:216.7px;font-size:15.2px;color:var(--accent)">Dew point 15°C</div>
-          <div class="w-line" style="top:120.2px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">1013.2 hPa  ↗</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px;background:var(--accent)"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px"></div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-big">58%</div>
+          <div class="w-mid">Dew point 15°C</div>
+          <div class="w-small">1013.2 hPa  ·  Rising</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>
         </div>
-        <div class="cap"><b>3 · Air</b>Humidity, dew point, pressure with its rising or falling arrow.</div>
+        <div class="cap"><b>3 · Air</b>Humidity, dew point, pressure with its rising or falling word.</div>
       </div>
 
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Daylight · 12s ago</div>
-          <div class="w-big" style="top:59.6px;left:16.3px;width:227.5px;height:43.3px;line-height:43.3px;font-size:33.6px">UV 6</div>
-          <div class="w-line" style="top:100.7px;left:21.7px;width:216.7px;font-size:15.2px;color:var(--accent)">Rain today 2.4 mm</div>
-          <div class="w-line" style="top:120.2px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">Solar 486 W/m²</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px;background:var(--accent)"></div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-big">UV 6</div>
+          <div class="w-mid">Rain today 2.4 mm</div>
+          <div class="w-small">Lightning: 3 in the last hour  ·  24.2 km</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div>
         </div>
-        <div class="cap"><b>4 · Sun, rain, lightning</b>The last line becomes a strike count during a storm.</div>
+        <div class="cap"><b>4 · Sun, rain, lightning</b>The last line becomes a strike count with its distance during a storm; otherwise it is the solar reading.</div>
+      </div>
+
+      <div class="screen">
+        <div class="watch">
+          <div class="w-title" style="top:20.6px">Backyard</div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-big">26° / 15°</div>
+          <div class="w-mid">Today  ·  Partly cloudy  ·  10%</div>
+          <div class="w-small">Tomorrow 25° / 14°  ·  20%</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div>
+        </div>
+        <div class="cap"><b>5 · Forecast</b>Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath.</div>
+      </div>
+
+      <div class="screen">
+        <div class="watch">
+          <div class="w-title" style="top:20.6px">Backyard</div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-note">Thanks for downloading this app! To donate: CashApp: $JosephWMI</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+        </div>
+        <div class="cap"><b>6 · Support</b>The thank-you note, shown exactly as written. Nothing is gated behind it.</div>
       </div>
 
     </div>
@@ -205,7 +233,7 @@
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Tempest</div>
-          <div class="w-line" style="top:52px;left:27.1px;width:205.8px;font-size:14px">No station set.
+          <div class="w-status">No station set.
 Open Zepp › Profile › Tempest
 and enter your station ID.</div>
         </div>
@@ -215,16 +243,23 @@ and enter your station ID.</div>
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Thunderstorm · 8s ago</div>
-          <div class="w-big" style="top:52px;left:16.3px;width:227.5px;height:65px;line-height:65px;font-size:49.8px">21°C</div>
-          <div class="w-line" style="top:115.9px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">Feels 22°C · Stay in</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px;background:var(--accent)"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px"></div>
+          <div class="w-cond stale" style="top:37.9px">Stale  ·  Daylight  ·  2m ago</div>
+          <div class="w-temp">24°C</div>
+          <div class="w-feels">Feels 25°C  ·  Pleasant</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="cap"><b>Stale</b>The header turns amber and says Stale when the last fetch failed or the reading is over fifteen minutes old; the last good numbers stay.</div>
+      </div>
+
+      <div class="screen">
+        <div class="watch">
+          <div class="w-title" style="top:20.6px">Backyard</div>
+          <div class="w-cond" style="top:37.9px">Thunderstorm  ·  8s ago</div>
+          <div class="w-temp">21°C</div>
+          <div class="w-feels">Feels 22°C  ·  Stay in</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>Storm</b>Lightning in the last hour overrides condition and comfort word.</div>
       </div>
@@ -232,18 +267,13 @@ and enter your station ID.</div>
       <div class="screen">
         <div class="watch">
           <div class="w-title" style="top:20.6px">Backyard</div>
-          <div class="w-cond" style="top:37.9px">Daylight · 12s ago</div>
-          <div class="w-big" style="top:52px;left:16.3px;width:227.5px;height:65px;line-height:65px;font-size:49.8px">75°F</div>
-          <div class="w-line" style="top:115.9px;left:21.7px;width:216.7px;font-size:13px;color:var(--dim)">Feels 77°F · Pleasant</div>
-          <div class="w-btn" style="left:16.3px;top:160.3px">‹</div>
-          <div class="w-btn" style="left:89.4px;top:160.3px">↻</div>
-          <div class="w-btn" style="left:162.5px;top:160.3px">›</div>
-          <div class="w-dot" style="left:97px;top:207.9px;background:var(--accent)"></div>
-          <div class="w-dot" style="left:106.7px;top:207.9px"></div>
-          <div class="w-dot" style="left:116.4px;top:207.9px"></div>
-          <div class="w-dot" style="left:126.1px;top:207.9px"></div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  12s ago</div>
+          <div class="w-temp">75°F</div>
+          <div class="w-feels">Feels 77°F  ·  Pleasant</div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
-        <div class="cap"><b>Imperial</b>°F, mph, inHg, inches — set on the phone.</div>
+        <div class="cap"><b>Imperial</b>°F, mph, inHg, inches, miles — set on the phone.</div>
       </div>
 
       <div class="screen">
@@ -256,6 +286,7 @@ and enter your station ID.</div>
           </div>
           <div class="card">
             <div class="field" style="border:0;padding-top:0"><span>Units</span><b>Metric (C, m/s, hPa, mm)</b></div>
+            <div class="field" style="border:0;padding-bottom:0"><span>Refresh while open</span><b>On (every 5 minutes)</b></div>
           </div>
           <div class="card">
             <div class="cta">Test connection</div>
@@ -279,17 +310,21 @@ and enter your station ID.</div>
           <tr><td>Wind, gust, direction</td><td><code>wind_avg</code>, <code>wind_gust</code>, <code>wind_direction</code></td></tr>
           <tr><td>Pressure + trend</td><td><code>sea_level_pressure</code>, <code>pressure_trend</code></td></tr>
           <tr><td>UV, solar</td><td><code>uv</code>, <code>solar_radiation</code></td></tr>
-          <tr><td>Rain today</td><td><code>precip_accum_local_day</code></td></tr>
-          <tr><td>Lightning</td><td><code>lightning_strike_count_last_1hr</code></td></tr>
+          <tr><td>Rain today, last hour</td><td><code>precip_accum_local_day</code>, <code>precip_accum_last_1hr</code></td></tr>
+          <tr><td>Lightning count, distance</td><td><code>lightning_strike_count_last_1hr</code>, <code>lightning_strike_last_distance</code></td></tr>
+          <tr><td>Daily forecast</td><td><code>better_forecast</code>: <code>air_temp_high</code>, <code>air_temp_low</code>, <code>conditions</code>, <code>precip_probability</code></td></tr>
         </table>
       </div>
       <div class="note">
         <strong>How it is built</strong>
         <ul>
           <li>The watch has no internet. Every HTTP call happens in the phone's side service; the watch asks for a mapped view model.</li>
-          <li>Readings are cached for 60 seconds, so opening the app is instant and a dropped connection shows the last good numbers with their age rather than an empty screen.</li>
-          <li>Tempest returns SI units only, so conversion to °F/mph/inHg happens in <code>utils/format.js</code>, which is unit tested.</li>
-          <li>There is no sky-condition text in the API, so the one-line condition is derived from rain, lightning and sunlight — and says which.</li>
+          <li>Readings are cached for 60 seconds, so opening the app is instant and a dropped connection shows the last good numbers with their age rather than an empty screen. The middle button forces a fetch.</li>
+          <li>With <b>Refresh while open</b> on (the default) the watch refetches every five minutes, and the "2m ago" line keeps counting up while the reading is on screen.</li>
+          <li>A failed fetch, or a reading more than fifteen minutes old, is labelled <b>Stale</b> in amber: Tempest reports about once a minute, so that much silence means something is wrong.</li>
+          <li>The daily forecast is a second request to <code>better_forecast</code>, cached for half an hour and shown on its own screen. If it has not arrived yet the page says so.</li>
+          <li>Tempest returns SI units only, so conversion to °F/mph/inHg/miles happens in <code>utils/format.js</code>, which is unit tested.</li>
+          <li>There is no sky-condition text in the observation API, so the one-line condition is derived from rain, lightning and sunlight — and says which.</li>
           <li>Sample values throughout this page; on your wrist they are your station's.</li>
         </ul>
       </div>

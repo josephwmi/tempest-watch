@@ -14,8 +14,10 @@ the cable-free alternative.
 
 ## Step 0 — What you need
 
-- The built package: `tempest-watch/dist/tempest-watch-balance2.zab`
-  (~290 KB). Rebuild it any time with `npx zeus build`.
+- The built package: `tempest-watch/dist/1138029-Tempest-2.1.0-<timestamp>.zab`
+  (about 1.4 MB). Rebuild it any time with `npx zeus build`, and rename it to
+  `tempest-watch-balance2.zab` when you upload it: the release asset keeps that
+  name so old links and QR codes keep working.
 - The Zepp app on your phone, paired to your watch.
 - A place to put that one file where the watch can fetch it (step 2).
 
@@ -61,19 +63,20 @@ If the watch is bridged to the developer tools, skip the QR entirely:
 cd tempest-watch
 npx zeus preview            # pushes the app over BLE for live testing
 # or, for the finished bundle:
-npx zeus install dist/tempest-watch-balance2.zab
+npx zeus install "dist/1138029-Tempest-2.1.0-<timestamp>.zab"
 ```
 
 ---
 
-## Step 3 — The QR code (already made for you)
+## Step 3 — The QR code
 
-This app now has a public home, so you do not need to host anything:
+This app has a public home, so you do not need to host anything:
 
 - Repository: <https://github.com/josephwmi/tempest-watch>
-- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v1.2.0/tempest-watch-balance2.zab
-- QR code: `docs/install-qr.png` — scan this in step 4. It encodes
-  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v1.2.0/tempest-watch-balance2.zab`
+- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v2.1.0/tempest-watch-balance2.zab
+- QR code: **not kept in the repository** — it is generated, see below. Run the
+  command once to write `docs/install-qr.png`, which encodes
+  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v2.1.0/tempest-watch-balance2.zab`
 
 To make a QR for some other build or host:
 
@@ -98,8 +101,8 @@ If your hosting gives you a link with query parameters or a share token, use the
 
 1. **Zepp app › Profile › your watch › Developer Mode**.
 2. Tap the **QR scanner** icon at the top right.
-3. Point the phone at `docs/install-qr.png` (on screen, or printed — the image is
-   640 px, plenty for a phone camera).
+3. Point the phone at the QR you just generated (`docs/install-qr.png`, on
+   screen or printed — the image is 640 px, plenty for a phone camera).
 4. The app shows the download, then installs. It takes about a minute over
    Bluetooth; keep the phone and watch close and both awake.
 5. When it finishes, **Tempest** appears in the watch's app list.
@@ -122,8 +125,10 @@ If your hosting gives you a link with query parameters or a share token, use the
    - "Tempest rejected the token" → check it, or create a new token.
    - "Could not reach Tempest" → phone's connection, or a token pasted with a
      stray space.
-6. Open **Tempest** on the watch. Page 1 shows the temperature; `<` and `>` turn
-   to wind, air and sun/rain; the middle button refetches.
+6. Open **Tempest** on the watch. Page 1 shows the temperature; swipe left/right
+   (or tap `<` / `>`) for wind, air, sun/rain, the daily forecast and the support
+   page; the middle button refetches. With **Refresh while open** on, the reading
+   also updates every five minutes by itself.
 
 ---
 

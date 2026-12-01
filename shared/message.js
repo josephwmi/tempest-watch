@@ -14,7 +14,7 @@ function initLogger() {
   }
 }
 
-const DEBUG = true
+const DEBUG = false
 
 export const MESSAGE_SIZE = 3600
 export const MESSAGE_HEADER = 16

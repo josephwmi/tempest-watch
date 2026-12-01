@@ -1,0 +1,187 @@
+// Everything the watch draws as text. Kept free of @zos imports, and of any
+// hard-coded English: every label is passed through the `t` (gettext) function
+// the page supplies, so `node --test` can load this file with a stub and check
+// exactly what each screen would show.
+import { comfortLabel, conditionLabel, formatAge } from '../utils/format'
+
+export const PAGES = 6
+
+export const PAGE = {
+  TEMP: 0,
+  WIND: 1,
+  AIR: 2,
+  SUNRAIN: 3,
+  FORECAST: 4,
+  SUPPORT: 5
+}
+
+// Which widgets each page shows. Pages 1-4 share one three-row stack.
+const WIDGETS = [
+  ['temp', 'feels'],
+  ['big', 'mid', 'small'],
+  ['big', 'mid', 'small'],
+  ['big', 'mid', 'small'],
+  ['big', 'mid', 'small'],
+  ['supTitle', 'supBody']
+]
+
+// Widgets hidden while a status message takes over the screen.
+export const PAGE_WIDGETS = ['temp', 'feels', 'big', 'mid', 'small', 'supTitle', 'supBody']
+
+const CONDITION_MSG = {
+  thunderstorm: 'conditionThunderstorm',
+  raining: 'conditionRaining',
+  daylight: 'conditionDaylight',
+  duskDawn: 'conditionDuskDawn',
+  night: 'conditionNight'
+}
+
+const COMFORT_MSG = {
+  stayIn: 'comfortStayIn',
+  extreme: 'comfortExtreme',
+  muggy: 'comfortMuggy',
+  bitterWind: 'comfortBitterWind',
+  pleasant: 'comfortPleasant',
+  chilly: 'comfortChilly',
+  mild: 'comfortMild'
+}
+
+const TREND_MSG = { rising: 'trendRising', falling: 'trendFalling', steady: 'trendSteady' }
+
+const SEP = '  \u00b7  '
+
+function tr(opts) {
+  return opts && typeof opts.t === 'function' ? opts.t : (key) => key
+}
+
+export function pageWidgets(page) {
+  const i = ((page % PAGES) + PAGES) % PAGES
+  return WIDGETS[i].slice()
+}
+
+export function conditionText(opts, key) {
+  return tr(opts)(CONDITION_MSG[key] || 'conditionNight')
+}
+
+export function comfortText(opts, key) {
+  return key ? tr(opts)(COMFORT_MSG[key] || 'comfortMild') : ''
+}
+
+export function trendText(opts, key) {
+  return key ? tr(opts)(TREND_MSG[key] || key) : ''
+}
+
+export function titleText(opts, vm) {
+  if (!vm) return ''
+  if (vm.stationName) return vm.stationName
+  if (!vm.stationId) return ''
+  return tr(opts)('stationFallback') + ' ' + vm.stationId
+}
+
+// "Stale · Daylight · 2m ago": the stale marker only appears when the numbers
+// are the last reading that could be fetched, not the current one.
+export function headerText(vm, opts) {
+  const t = tr(opts)
+  const parts = []
+  if (opts && opts.stale) parts.push(t('stale'))
+  parts.push(conditionText(opts, conditionLabel(vm)))
+  const age = formatAge(vm.updatedAt, opts && opts.nowMs)
+  if (age) parts.push(age)
+  return parts.join(SEP)
+}
+
+export function rangeText(day) {
+  const hi = day && day.high !== null && day.high !== undefined ? Math.round(day.high) + '\u00b0' : '--'
+  const lo = day && day.low !== null && day.low !== undefined ? Math.round(day.low) + '\u00b0' : '--'
+  return hi + ' / ' + lo
+}
+
+// Lightning when there is any, otherwise the solar reading.
+function strikeText(vm, opts) {
+  const t = tr(opts)
+  const distance = vm.lastStrikeDistance
+  const unit = vm.lastStrikeUnit || 'mi'
+
+  if (vm.strikesLastHour > 0) {
+    let line = t('lightning') + ': ' + vm.strikesLastHour + ' ' + t('lastHour')
+    if (distance !== null && distance !== undefined) line += SEP + distance + ' ' + unit
+    return line
+  }
+
+  const now = opts && opts.nowMs
+  if (now && vm.lastStrikeEpoch && now / 1000 - vm.lastStrikeEpoch < 86400 &&
+    distance !== null && distance !== undefined) {
+    return t('lastStrike') + ' ' + distance + ' ' + unit + SEP + formatAge(vm.lastStrikeEpoch, now)
+  }
+
+  return t('solar') + ' ' + (vm.solar === null ? '--' : vm.solar + ' W/m\u00b2')
+}
+
+function precipSuffix(day) {
+  if (!day || day.precip === null || day.precip === undefined) return ''
+  return SEP + day.precip + '%'
+}
+
+// Text for one page. Returns only the fields that page draws: `title` and
+// `cond` always, then `temp`/`feels` or `big`/`mid`/`small`.
+export function describePage(page, vm, opts) {
+  const t = tr(opts)
+  const out = {}
+  if (!vm) return out
+
+  out.title = titleText(opts, vm)
+  out.cond = headerText(vm, opts)
+
+  switch (page) {
+    case PAGE.TEMP: {
+      out.temp = vm.temp === null ? '--' : Math.round(vm.temp) + vm.tempUnit
+      out.feels = t('feels') + ' ' + (vm.feels === null ? '--' : Math.round(vm.feels) + vm.feelsUnit)
+      const comfort = comfortText(opts, comfortLabel(vm))
+      if (comfort) out.feels += SEP + comfort
+      break
+    }
+    case PAGE.WIND: {
+      out.big = vm.wind === null ? '--' : vm.wind + ' ' + vm.windUnit
+      out.mid = vm.windCardinal + (vm.windDir === null ? '' : SEP + vm.windDir + '\u00b0')
+      out.small = t('gust') + ' ' + (vm.gust === null ? '--' : vm.gust + ' ' + vm.windUnit)
+      break
+    }
+    case PAGE.AIR: {
+      out.big = vm.humidity === null ? '--' : vm.humidity + '%'
+      out.mid = t('dewPoint') + ' ' + (vm.dew === null ? '--' : Math.round(vm.dew) + vm.tempUnit)
+      out.small = vm.pressure === null ? '--' : vm.pressure + ' ' + vm.pressureUnit
+      const trend = trendText(opts, vm.pressureTrend)
+      if (trend) out.small += SEP + trend
+      break
+    }
+    case PAGE.SUNRAIN: {
+      out.big = t('uv') + ' ' + (vm.uv === null ? '--' : vm.uv)
+      out.mid = t('rainToday') + ' ' + (vm.rainDay === null ? '--' : vm.rainDay + ' ' + vm.rainUnit)
+      if (vm.rainLastHour !== null && vm.rainLastHour > 0) {
+        out.mid += SEP + '+' + vm.rainLastHour + ' ' + vm.rainUnit
+      }
+      out.small = strikeText(vm, opts)
+      break
+    }
+    case PAGE.FORECAST: {
+      const days = (opts && opts.forecast && Array.isArray(opts.forecast.days)) ? opts.forecast.days : []
+      const today = days[0]
+      if (!today) {
+        out.big = '--'
+        out.mid = t('noForecast')
+        out.small = t('tapRefresh')
+        break
+      }
+      out.big = rangeText(today)
+      out.mid = t('today') + (today.conditions ? SEP + today.conditions : '') + precipSuffix(today)
+      out.small = days[1]
+        ? t('tomorrow') + ' ' + rangeText(days[1]) + precipSuffix(days[1])
+        : ''
+      break
+    }
+    default:
+      break
+  }
+
+  return out
+}

@@ -110,4 +110,3 @@ export function dotX(layout, i, count) {
   return first + i * layout.dots.gap - Math.floor(layout.dots.size / 2)
 }
 
-export const RETRY_TEXT = 'Try again'

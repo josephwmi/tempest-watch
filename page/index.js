@@ -2,11 +2,13 @@ import * as hmUI from '@zos/ui'
 import { log as Logger } from '@zos/utils'
 import { BasePage } from '@zeppos/zml/base-page'
 import { getDeviceInfo, SCREEN_SHAPE_SQUARE } from '@zos/device'
+import { onGesture, offGesture, GESTURE_LEFT, GESTURE_RIGHT } from '@zos/interaction'
+import { gettext } from 'i18n'
 
-import { ERR, hasToken, isConfigured, normalizeConfig } from '../utils/constants'
-import { comfortLabel, conditionLabel } from '../utils/format'
+import { AUTO_REFRESH_MS, ERR, isConfigured, normalizeConfig } from '../utils/constants'
 
-import { computeLayout, dotX, RETRY_TEXT } from './metrics'
+import { PAGE, PAGES, describePage, pageWidgets, PAGE_WIDGETS } from './content'
+import { computeLayout, dotX } from './metrics'
 
 const logger = Logger.getLogger('tempest-page')
 
@@ -26,11 +28,11 @@ const COLOR_ACCENT = 0x4dd0e1
 const COLOR_WARN = 0xffb74d
 const COLOR_BTN = 0x1b2430
 
-const PAGES = 5
-
-// Support screen text. Plain single-quoted string, so '$JosephWMI' is literal
-// (no template-literal interpolation).
-const SUPPORT_TEXT = 'Thanks for downloading this app! To donate: CashApp: $JosephWMI'
+// How often the "2m ago" line is recomputed while the app is open.
+const AGE_TICK_MS = 30000
+// A reading older than this is labelled stale even when nothing failed: Tempest
+// reports about once a minute, so this much silence means something is wrong.
+const STALE_AFTER_S = 15 * 60
 
 function label(opts) {
   return hmUI.createWidget(hmUI.widget.TEXT, Object.assign({
@@ -67,6 +69,7 @@ Page(
   BasePage({
     state: {
       view: null,
+      forecast: null,
       config: null,
       error: null,
       errorText: '',
@@ -74,8 +77,9 @@ Page(
       page: 0,
       widgets: {},
       dots: [],
-      errorShown: false,
-      stale: false
+      stale: false,
+      ageTimer: null,
+      refreshTimer: null
     },
 
     onInit() {
@@ -93,7 +97,7 @@ Page(
         })
     },
 
-// The phone's settings page cannot always reach the side service. When it
+    // The phone's settings page cannot always reach the side service. When it
     // asks for a station check it leaves the request in storage, and the watch
     // app picks it up here the moment it opens.
     collectPendingTest() {
@@ -108,6 +112,21 @@ Page(
     onResume() {
       // Come back from the Zepp app with a station ID filled in, or just reopen.
       if (this.state.config && isConfigured(this.state.config)) this.load(false)
+      this.startTimers()
+    },
+
+    onPause() {
+      // Nothing to refresh while the app is in the background.
+      this.stopTimers()
+    },
+
+    onDestroy() {
+      this.stopTimers()
+      try {
+        offGesture()
+      } catch (e) {
+        // the runtime may already have torn the listener down
+      }
     },
 
     build() {
@@ -125,32 +144,23 @@ Page(
       w.title = text(L.title, { color: COLOR_DIM })
       w.cond = text(L.cond, { color: COLOR_ACCENT })
 
-      // Page 1: temperature
+      // Page 1 (temperature) has its own taller slot; pages 2-5 share three rows:
+      // a big number, an accent line, a dim line.
       w.temp = text(L.temp)
       w.feels = text(L.feels, { color: COLOR_DIM })
-
-      // Pages 2-4 share three rows: a big number, an accent line, a dim line.
-      w.wind = text(L.big)
-      w.windDir = text(L.mid, { color: COLOR_ACCENT })
-      w.gust = text(L.small, { color: COLOR_DIM })
-
-      w.hum = text(L.big)
-      w.dew = text(L.mid, { color: COLOR_ACCENT })
-      w.press = text(L.small, { color: COLOR_DIM })
-
-      w.uv = text(L.big)
-      w.rain = text(L.mid, { color: COLOR_ACCENT })
-      w.strike = text(L.small, { color: COLOR_DIM })
+      w.big = text(L.big)
+      w.mid = text(L.mid, { color: COLOR_ACCENT })
+      w.small = text(L.small, { color: COLOR_DIM })
 
       // Status block: shown when there is no reading to show.
       w.status = text(L.status, { color: COLOR_TEXT, text_style: hmUI.text_style.WRAP })
 
       const B = L.buttons
-      w.prev = makeButton('<', B.prev, B.font, () => this.turn(-1))
+      w.prev = makeButton('\u2039', B.prev, B.font, () => this.turn(-1))
       w.refresh = makeButton('\u21bb', B.refresh, B.font, () => this.load(true))
-      w.next = makeButton('>', B.next, B.font, () => this.turn(1))
+      w.next = makeButton('\u203a', B.next, B.font, () => this.turn(1))
 
-      // Page 5: support. A thank-you, nothing to buy and nothing gated.
+      // Last page (support): a thank-you, nothing to buy and nothing gated.
       w.supTitle = text(L.supTitle, { color: COLOR_TEXT })
       w.supBody = text(L.supBody, { color: COLOR_DIM, text_style: hmUI.text_style.WRAP })
 
@@ -175,7 +185,7 @@ Page(
         w: L.retry.w,
         h: L.retry.h,
         radius: L.retry.radius,
-        text: RETRY_TEXT,
+        text: gettext('retry'),
         text_size: L.retry.font,
         color: 0x000000,
         normal_color: COLOR_ACCENT,
@@ -183,10 +193,85 @@ Page(
         click_func: () => this.load(true)
       })
 
+      this.bindGestures()
+      this.startTimers()
       this.showPage(this.state.page)
       this.paintStatus()
       if (this.state.view) this.paintView()
       this.paintSupport()
+    },
+
+    // Swipe left for the next page, swipe right for the previous one. On the
+    // first page a right swipe is left to the system, which closes the app.
+    bindGestures() {
+      try {
+        onGesture({
+          callback: (event) => {
+            if (event === GESTURE_LEFT) {
+              this.turn(1)
+              return true
+            }
+            if (event === GESTURE_RIGHT) {
+              if (this.state.page === 0) return false
+              this.turn(-1)
+              return true
+            }
+            return false
+          }
+        })
+      } catch (e) {
+        // Older firmware: the < and > buttons still page through the screens.
+        logger.log('gestures unavailable: ' + e)
+      }
+    },
+
+    // The age line and the auto refresh both only run while the page is visible.
+    startTimers() {
+      this.stopTimers()
+      this.state.ageTimer = setInterval(() => this.refreshAge(), AGE_TICK_MS)
+      this.scheduleAutoRefresh()
+    },
+
+    stopTimers() {
+      if (this.state.ageTimer) {
+        clearInterval(this.state.ageTimer)
+        this.state.ageTimer = null
+      }
+      if (this.state.refreshTimer) {
+        clearTimeout(this.state.refreshTimer)
+        this.state.refreshTimer = null
+      }
+    },
+
+    scheduleAutoRefresh() {
+      if (this.state.refreshTimer) {
+        clearTimeout(this.state.refreshTimer)
+        this.state.refreshTimer = null
+      }
+      const cfg = this.state.config
+      if (!cfg || !cfg.autoRefresh) return
+      this.state.refreshTimer = setTimeout(() => {
+        this.state.refreshTimer = null
+        this.load(true)
+      }, AUTO_REFRESH_MS)
+    },
+
+    refreshAge() {
+      if (!this.state.view) return
+      this.paintHeader()
+    },
+
+    // Everything describePage() needs, including a fresh clock. The badge shows
+    // when the last fetch failed, and turns itself on as a reading goes stale.
+    ctx() {
+      const v = this.state.view
+      const tooOld = !!(v && v.updatedAt && Date.now() / 1000 - v.updatedAt > STALE_AFTER_S)
+      return {
+        t: gettext,
+        nowMs: Date.now(),
+        stale: this.state.stale || tooOld,
+        forecast: this.state.forecast
+      }
     },
 
     onCall(req) {
@@ -194,6 +279,7 @@ Page(
       if (params.config) {
         this.state.config = normalizeConfig(params.config)
         this.paintStatus()
+        this.scheduleAutoRefresh()
       }
       if (params.ok !== undefined) this.applyResult(params)
     },
@@ -202,15 +288,38 @@ Page(
       if (this.state.loading) return
       this.state.loading = true
       this.state.error = null
+      this.state.errorText = ''
       this.paintStatus()
       this.request({ method: 'GET_WEATHER', params: { force: !!force } })
-        .then((data) => this.applyResult(data))
+        .then((data) => {
+          this.applyResult(data)
+          this.loadForecast(force)
+        })
         .catch(() => {
           this.state.loading = false
           this.state.error = ERR.NETWORK
-          this.state.errorText = 'Could not reach the phone app'
           this.paintStatus()
+          this.scheduleAutoRefresh()
         })
+    },
+
+    // The forecast is a second, slower request: the reading shows as soon as it
+    // arrives, and the forecast page fills in when its own answer lands.
+    loadForecast(force) {
+      this.request({ method: 'FETCH_FORECAST', params: { force: !!force } })
+        .then((data) => this.applyForecast(data))
+        .catch(() => {})
+    },
+
+    applyForecast(data) {
+      const params = data || {}
+      if (params.config) this.state.config = normalizeConfig(params.config)
+      if (params.ok && Array.isArray(params.days)) {
+        this.state.forecast = params
+      } else if (params.stale && Array.isArray(params.stale.days)) {
+        this.state.forecast = params.stale
+      }
+      if (this.state.page === PAGE.FORECAST && this.state.view) this.paintView()
     },
 
     applyResult(data) {
@@ -220,12 +329,12 @@ Page(
       if (params.ok) {
         this.state.view = params
         this.state.error = null
-        this.state.stale = !!params.cached
+        this.state.stale = false
         this.paintView()
         this.paintSupport()
       } else {
         this.state.error = params.error || ERR.NETWORK
-        this.state.errorText = params.message || 'Something went wrong'
+        if (params.message) this.state.errorText = params.message
         if (params.stale) {
           this.state.view = params.stale
           this.state.stale = true
@@ -233,43 +342,32 @@ Page(
         }
       }
       this.paintStatus()
+      this.scheduleAutoRefresh()
+    },
+
+    paintHeader() {
+      const w = this.state.widgets
+      const v = this.state.view
+      if (!w.cond || !v) return
+      const d = describePage(this.state.page, v, this.ctx())
+      setText(w.title, d.title)
+      setText(w.cond, d.cond)
+      w.cond.setProperty(hmUI.prop.COLOR, this.state.stale ? COLOR_WARN : COLOR_ACCENT)
     },
 
     paintView() {
       const v = this.state.view
       if (!v) return
       const w = this.state.widgets
+      const d = describePage(this.state.page, v, this.ctx())
 
-      setText(w.title, v.stationName || ('Station ' + (v.stationId || '')))
-      setText(w.cond, conditionLabel(v) + '  \u00b7  ' + (v.age || ''))
-
-      setText(w.temp, v.temp === null ? '--' : Math.round(v.temp) + v.tempUnit)
-      setText(
-        w.feels,
-        (v.feels === null ? 'Feels --' : 'Feels ' + Math.round(v.feels) + v.feelsUnit) +
-          '  \u00b7  ' + comfortLabel(v)
-      )
-
-      setText(w.wind, v.wind === null ? '--' : v.wind + ' ' + v.windUnit)
-      setText(w.windDir, v.windCardinal + (v.windDir === null ? '' : '  ' + v.windDir + '\u00b0'))
-      setText(w.gust, v.gust === null ? 'Gust --' : 'Gust ' + v.gust + ' ' + v.windUnit)
-
-      setText(w.hum, v.humidity === null ? '--' : v.humidity + '%')
-      setText(w.dew, v.dew === null ? 'Dew point --' : 'Dew point ' + Math.round(v.dew) + v.tempUnit)
-      setText(
-        w.press,
-        (v.pressure === null ? '--' : v.pressure + ' ' + v.pressureUnit) +
-          (v.pressureTrend ? '  ' + v.pressureTrend : '')
-      )
-
-      setText(w.uv, v.uv === null ? 'UV --' : 'UV ' + v.uv)
-      setText(w.rain, 'Rain today ' + (v.rainDay === null ? '--' : v.rainDay + ' ' + v.rainUnit))
-      setText(
-        w.strike,
-        v.strikesLastHour > 0
-          ? 'Lightning: ' + v.strikesLastHour + ' in the last hour'
-          : (v.solar === null ? 'Solar --' : 'Solar ' + v.solar + ' W/m\u00b2')
-      )
+      this.paintHeader()
+      // Only the fields this page draws are set; the others keep their old text
+      // and stay hidden until their own page is painted.
+      const fields = ['temp', 'feels', 'big', 'mid', 'small']
+      fields.forEach((name) => {
+        if (d[name] !== undefined) setText(w[name], d[name])
+      })
     },
 
     paintStatus() {
@@ -281,24 +379,27 @@ Page(
       let retry = false
 
       if (this.state.loading && !hasView) {
-        message = 'Fetching from Tempest\u2026'
+        message = gettext('fetching')
       } else if (this.state.error === ERR.NO_STATION || (cfg && !isConfigured(cfg))) {
-        message = 'No station set.\nOpen Zepp \u203a Profile \u203a Tempest\nand enter your station ID.'
-      } else if (this.state.error === ERR.NO_TOKEN || (cfg && !hasToken(cfg))) {
-        message = 'No access token set.\nOpen Zepp \u203a Profile \u203a Tempest\nand enter your token.'
+        message = gettext('noStationHelp')
+      } else if (this.state.error === ERR.NO_TOKEN) {
+        message = gettext('noTokenHelp')
       } else if (this.state.error === ERR.AUTH) {
-        message = 'Tempest rejected the token.\nCheck it in the app settings.'
+        message = gettext('authHelp')
         retry = true
       } else if (this.state.error === ERR.BAD_STATION) {
-        message = 'That station ID was not found.\nCheck it in the app settings.'
+        message = gettext('badStationHelp')
       } else if (this.state.error === ERR.BAD_DATA) {
-        message = 'The station sent no reading.\nIs the Tempest online?'
+        message = gettext('badDataHelp')
+        retry = true
+      } else if (this.state.error === ERR.TIMEOUT) {
+        message = gettext('timeoutHelp')
         retry = true
       } else if (this.state.error === ERR.HTTP || this.state.error === ERR.NETWORK) {
-        message = this.state.errorText || 'Could not reach Tempest.'
+        message = this.state.errorText || gettext('unreachable')
         retry = true
       } else if (!hasView && !this.state.loading) {
-        message = 'No reading yet.\nTap \u21bb to fetch.'
+        message = gettext('noReading')
         retry = true
       }
 
@@ -308,52 +409,39 @@ Page(
       w.retry.setProperty(hmUI.prop.VISIBLE, showStatus && retry)
 
       const pageVisible = !showStatus
-      const names = ['temp', 'feels', 'wind', 'windDir', 'gust', 'hum', 'dew', 'press', 'uv', 'rain', 'strike', 'supTitle', 'supBody']
-      names.forEach((n) => {
+      PAGE_WIDGETS.forEach((n) => {
         if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible && this.namesOnPage(n))
       })
       w.cond.setProperty(hmUI.prop.VISIBLE, hasView)
       w.title.setProperty(hmUI.prop.VISIBLE, true)
-      // Re-run the colour refresh for the dots on the page we are on
       this.state.dots.forEach((d, i) => {
         d.setProperty(hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN)
+        d.setProperty(hmUI.prop.VISIBLE, pageVisible)
       })
       const controls = ['prev', 'next', 'refresh']
       controls.forEach((n) => {
         if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible)
       })
-      this.state.dots.forEach((d) => d.setProperty(hmUI.prop.VISIBLE, pageVisible))
     },
 
     paintSupport() {
       const w = this.state.widgets
-      if (!w.supTitle) return
-      // The screen shows exactly SUPPORT_TEXT and nothing else, so the title stays empty.
+      if (!w.supBody) return
+      // The screen shows exactly the support text and nothing else.
       setText(w.supTitle, '')
-      setText(w.supBody, SUPPORT_TEXT)
+      setText(w.supBody, gettext('supportText'))
     },
 
     namesOnPage(name) {
-      const pageOf = {
-        temp: 0, feels: 0,
-        wind: 1, windDir: 1, gust: 1,
-        hum: 2, dew: 2, press: 2,
-        uv: 3, rain: 3, strike: 3,
-        supTitle: 4, supBody: 4
-      }
-      return pageOf[name] === this.state.page
+      return pageWidgets(this.state.page).indexOf(name) !== -1
     },
 
     showPage(n) {
-      this.state.page = (n + PAGES) % PAGES
-      const w = this.state.widgets
-      const names = ['temp', 'feels', 'wind', 'windDir', 'gust', 'hum', 'dew', 'press', 'uv', 'rain', 'strike', 'supTitle', 'supBody']
-      names.forEach((name) => {
-        if (w[name]) w[name].setProperty(hmUI.prop.VISIBLE, this.namesOnPage(name))
-      })
-      this.state.dots.forEach((d, i) => {
-        d.setProperty(hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN)
-      })
+      this.state.page = ((n % PAGES) + PAGES) % PAGES
+      // paintStatus() owns visibility (it knows whether a status message is up)
+      // and the dot colours, so a swipe during an error cannot draw over it.
+      this.paintStatus()
+      if (this.state.view) this.paintView()
     },
 
     turn(dir) {

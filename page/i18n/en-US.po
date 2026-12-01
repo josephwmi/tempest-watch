@@ -1,2 +1,141 @@
 msgid "tempest"
 msgstr "Tempest"
+
+# Status and error text. `\n` starts a new line on the watch.
+
+msgid "fetching"
+msgstr "Fetching from Tempest..."
+
+msgid "noStationHelp"
+msgstr "No station set.\nOpen Zepp > Profile > Tempest\nand enter your station ID."
+
+msgid "noTokenHelp"
+msgstr "No access token set.\nOpen Zepp > Profile > Tempest\nand enter your token."
+
+msgid "authHelp"
+msgstr "Tempest rejected the token.\nCheck it in the app settings."
+
+msgid "badStationHelp"
+msgstr "That station ID was not found.\nCheck it in the app settings."
+
+msgid "badDataHelp"
+msgstr "The station sent no reading.\nIs the Tempest online?"
+
+msgid "timeoutHelp"
+msgstr "Tempest did not answer in time.\nThe phone's connection is slow."
+
+msgid "unreachable"
+msgstr "Could not reach Tempest."
+
+msgid "noReading"
+msgstr "No reading yet.\nTap the refresh button to fetch."
+
+msgid "retry"
+msgstr "Try again"
+
+# Page 1: temperature
+
+msgid "feels"
+msgstr "Feels"
+
+# Page 2: wind
+
+msgid "gust"
+msgstr "Gust"
+
+# Page 3: air
+
+msgid "dewPoint"
+msgstr "Dew point"
+
+msgid "trendRising"
+msgstr "Rising"
+
+msgid "trendFalling"
+msgstr "Falling"
+
+msgid "trendSteady"
+msgstr "Steady"
+
+# Page 4: sun and rain
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "Rain today"
+
+msgid "lightning"
+msgstr "Lightning"
+
+msgid "lastHour"
+msgstr "in the last hour"
+
+msgid "lastStrike"
+msgstr "Last strike"
+
+msgid "solar"
+msgstr "Solar"
+
+# Page 5: forecast
+
+msgid "today"
+msgstr "Today"
+
+msgid "tomorrow"
+msgstr "Tomorrow"
+
+msgid "noForecast"
+msgstr "No forecast yet."
+
+msgid "tapRefresh"
+msgstr "Tap refresh to fetch."
+
+# The line above the numbers
+
+msgid "stationFallback"
+msgstr "Station"
+
+msgid "stale"
+msgstr "Stale"
+
+msgid "conditionThunderstorm"
+msgstr "Thunderstorm"
+
+msgid "conditionRaining"
+msgstr "Raining"
+
+msgid "conditionDaylight"
+msgstr "Daylight"
+
+msgid "conditionDuskDawn"
+msgstr "Dusk / dawn"
+
+msgid "conditionNight"
+msgstr "Night"
+
+msgid "comfortStayIn"
+msgstr "Stay in"
+
+msgid "comfortExtreme"
+msgstr "Extreme"
+
+msgid "comfortMuggy"
+msgstr "Muggy"
+
+msgid "comfortBitterWind"
+msgstr "Bitter wind"
+
+msgid "comfortPleasant"
+msgstr "Pleasant"
+
+msgid "comfortChilly"
+msgstr "Chilly"
+
+msgid "comfortMild"
+msgstr "Mild"
+
+# Last page. Shown exactly as written; the "$" is literal.
+
+msgid "supportText"
+msgstr "Thanks for downloading this app! To donate: CashApp: $JosephWMI"

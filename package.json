@@ -1,6 +1,6 @@
 {
   "name": "tempest-watch",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "description": "Tempest personal weather station for Zepp OS (Amazfit) watches",
   "main": "app.js",
   "scripts": {
@@ -8,8 +8,7 @@
     "build": "zeus build",
     "preview": "zeus preview",
     "qr": "node scripts/make-qr.cjs",
-    "check": "node scripts/release-notes.cjs",
-    "patch": "echo \"KiezelPay removed: nothing to patch\""
+    "check": "node scripts/release-notes.cjs"
   },
   "author": "",
   "license": "MIT",
