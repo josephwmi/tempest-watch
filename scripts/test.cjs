@@ -392,6 +392,11 @@ test('shortcut card: the last reading and its age', async () => {
   assert.equal(lines.stale, false)
   assert.equal(lr.readingLines(snap, (1000 + 3600) * 1000).stale, true)
   assert.deepEqual(lr.readingLines(null, 0), { big: '--', small: '', stale: false })
+
+  // The card marks a reading stale at the page's own limit, not its own copy.
+  const { STALE_AFTER_S } = await loadTree('utils/constants.js', ['utils'])
+  assert.equal(lr.readingLines(snap, (1000 + STALE_AFTER_S) * 1000).stale, false)
+  assert.equal(lr.readingLines(snap, (1000 + STALE_AFTER_S + 1) * 1000).stale, true)
 })
 
 test('page 1: an unnamed station falls back to its id', async () => {
