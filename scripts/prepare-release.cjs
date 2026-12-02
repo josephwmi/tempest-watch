@@ -8,13 +8,14 @@
 // bullets for you. `node scripts/release-notes.cjs --write` then updates every
 // document that names the version, and regenerates the preview page. The
 // version code is refused before anything is written when it is not above the
-// last published release (read with gh, and skipped when there is no gh or no
+// last published release (read with gh; a check that cannot run is reported
+// rather than passing quietly, and it is skipped when there is no remote or no
 // release yet). Both helpers are pure and unit tested.
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
 const NOTES = require('./release-notes.cjs')
-const { previousRelease } = require('./release-tag.cjs')
+const { previousReleaseLookup } = require('./release-tag.cjs')
 
 const ROOT = path.join(__dirname, '..')
 const APP = path.join(ROOT, 'app.json')
@@ -94,6 +95,19 @@ function checkCode(code, previous) {
   return null
 }
 
+// Said out loud when the check could not run. Silence is indistinguishable from
+// "the code is fine", and a skipped guard is how a stale code reaches the store.
+function skipNote(problem) {
+  if (!problem) return ''
+  const why =
+    problem === 'not installed'
+      ? 'gh is not installed'
+      : problem === 'not authenticated'
+        ? 'gh is not authenticated: run gh auth login'
+        : 'gh could not read the last release'
+  return 'note: skipped the version-code check, ' + why + '.'
+}
+
 function main() {
   const next = process.argv[2]
   if (!next || next.startsWith('-')) {
@@ -112,12 +126,14 @@ function main() {
 
   // The code must move forward before anything is written.
   const repo = repoSlug()
-  const previous = repo ? previousRelease(repo) : null
-  const codeProblem = checkCode(plan.code, previous)
+  const lookup = repo ? previousReleaseLookup(repo) : { previous: null, skipped: '' }
+  const codeProblem = checkCode(plan.code, lookup.previous)
   if (codeProblem) {
     console.error(codeProblem)
     process.exit(1)
   }
+  const note = skipNote(lookup.skipped)
+  if (note) console.error(note)
 
   // Every file the step below can write is put back if it fails: a
   // half-bumped tree is worse than none.
@@ -145,7 +161,7 @@ function main() {
   console.log('Fill in the CHANGELOG.md entry, then commit: the merge publishes ' + plan.name + '.')
 }
 
-module.exports = { parseVersion, compareVersions, planBump, bumpAppJson, insertChangelog, checkCode }
+module.exports = { parseVersion, compareVersions, planBump, bumpAppJson, insertChangelog, checkCode, skipNote }
 
 if (require.main === module) {
   try {

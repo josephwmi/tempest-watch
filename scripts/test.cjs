@@ -1584,6 +1584,31 @@ test('release: every helper the prepare script needs is exported', () => {
   assert.ok(found > 0, 'prepare-release.cjs has a sibling require to check')
 })
 
+test('release: a skipped version-code check says why', () => {
+  const { classifyGhFailure, previousReleaseLookup } = require('./release-tag.cjs')
+  const { skipNote } = require('./prepare-release.cjs')
+
+  // A machine without gh, and the two messages gh prints when it has no token.
+  assert.equal(classifyGhFailure({ error: { code: 'ENOENT' }, status: null }), 'not installed')
+  assert.equal(
+    classifyGhFailure({ status: 1, stderr: 'To get started with GitHub CLI, please run:  gh auth login\n' }),
+    'not authenticated'
+  )
+  assert.equal(
+    classifyGhFailure({ status: 1, stderr: 'You are not logged into any GitHub hosts. To log in, run: gh auth login' }),
+    'not authenticated'
+  )
+  assert.equal(classifyGhFailure({ status: 1, stderr: 'HTTP 502: Bad Gateway' }), 'unreadable')
+
+  // The reason reaches the person running the bump, and a check that ran says
+  // nothing at all.
+  assert.match(skipNote('not authenticated'), /^note: skipped the version-code check, gh is not authenticated: run gh auth login\.$/)
+  assert.match(skipNote('not installed'), /skipped the version-code check, gh is not installed/)
+  assert.match(skipNote('unreadable'), /skipped the version-code check, gh could not read the last release/)
+  assert.equal(skipNote(''), '', 'a check that ran is not announced')
+  assert.equal(typeof previousReleaseLookup, 'function')
+})
+
 test('failure report: one issue per workflow title', () => {
   const { findIssue } = require('./report-failure.cjs')
   const issues = [{ number: 3, title: 'Release links broken' }, { number: 4, title: 'Release workflow failed' }]

@@ -71,35 +71,58 @@ function appVersion() {
   return { name: app.version.name, code: app.version.code }
 }
 
-// The newest published release, and the version code inside its app.json. Any
-// failure reads as "no previous release": an API hiccup must not block a
-// publish, and the check is still covered by the unit tests.
-function previousRelease(repo) {
+// Why a gh call produced nothing. An empty result is not the same as "there is
+// no previous release": the guard is skipped either way, and an unauthenticated
+// gh is the ordinary way that happens, so the caller has to be able to say so.
+// gh prints its own hint, so that text is matched rather than the exit code.
+function classifyGhFailure(result) {
+  if (result && result.error && result.error.code === 'ENOENT') return 'not installed'
+  const text = String(((result && result.stderr) || '') + ((result && result.stdout) || '')).toLowerCase()
+  if (text.indexOf('gh auth login') !== -1 || text.indexOf('not logged into any github hosts') !== -1) {
+    return 'not authenticated'
+  }
+  return 'unreadable'
+}
+
+// The newest published release and the version code inside its app.json, plus
+// why the lookup did not happen when it did not. A failure still reads as "no
+// previous release", so an API hiccup never blocks a publish; the reason is
+// reported by the caller instead of being swallowed. An empty release list is
+// not a failure, so it carries no reason.
+function previousReleaseLookup(repo) {
   const list = spawnSync('gh', ['release', 'list', '--limit', '1', '--json', 'tagName'], {
     encoding: 'utf8'
   })
-  if (list.status !== 0 || !list.stdout) return null
+  if (list.status !== 0 || !list.stdout) {
+    return { previous: null, skipped: classifyGhFailure(list) }
+  }
   let tag = ''
   try {
     const releases = JSON.parse(list.stdout)
     tag = (releases[0] && releases[0].tagName) || ''
   } catch (e) {
-    return null
+    return { previous: null, skipped: 'unreadable' }
   }
-  if (!tag || !repo) return null
+  if (!tag || !repo) return { previous: null, skipped: '' }
 
   const raw = spawnSync(
     'gh',
     ['api', 'repos/' + repo + '/contents/app.json?ref=' + tag, '-H', 'Accept: application/vnd.github.raw'],
     { encoding: 'utf8' }
   )
-  if (raw.status !== 0 || !raw.stdout) return null
+  if (raw.status !== 0 || !raw.stdout) {
+    return { previous: null, skipped: classifyGhFailure(raw) }
+  }
   try {
     const previous = JSON.parse(raw.stdout).app.version
-    return { tag: tag, code: previous.code }
+    return { previous: { tag: tag, code: previous.code }, skipped: '' }
   } catch (e) {
-    return null
+    return { previous: null, skipped: 'unreadable' }
   }
+}
+
+function previousRelease(repo) {
+  return previousReleaseLookup(repo).previous
 }
 
 function main() {
@@ -141,6 +164,6 @@ function main() {
   else console.log('publishing ' + result.tag + ' (code ' + trigger.code + ')')
 }
 
-module.exports = { planRelease, previousRelease }
+module.exports = { planRelease, previousRelease, previousReleaseLookup, classifyGhFailure }
 
 if (require.main === module) main()
