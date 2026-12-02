@@ -242,7 +242,10 @@ anything uncommitted, and do the docs still agree with `app.json`. `gh` must be
 but says the version-code check was skipped, and the Release workflow refuses to
 publish rather than guess. A `gh` installed by hand from the release archive does
 not update itself: unpack the newer archive and compare it with the published
-`checksums.txt` before replacing the old binary.
+`checksums.txt` before replacing the old binary. CI runs the same doctor with
+`--ci` on every push and pull request: there a branch has no `gh` login and sits
+behind `main`, so those two checks report and step aside, while a tree behind the
+published release or drifted docs still turn the run red.
 
 ### Cutting a release
 

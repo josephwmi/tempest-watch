@@ -1790,6 +1790,16 @@ test('doctor: gh auth status and version comparisons', () => {
   assert.equal(doctor.versionAtLeast('2.40', '2.40.0'), true)
 })
 
+test('doctor: a branch checkout is not a release checkout', () => {
+  const doctor = require('./release-doctor.cjs')
+  assert.deepEqual(doctor.parseArgs(['--ci']), { ci: true, error: '' })
+  assert.equal(doctor.parseArgs([]).ci, false)
+  assert.equal(doctor.parseArgs(['--nope']).error, 'unknown option --nope')
+  assert.equal(doctor.releaseComparison('2.9.0', 'v2.9.0'), null)
+  assert.equal(doctor.releaseComparison('2.8.0', 'v2.9.0').status, 'fail')
+  assert.equal(doctor.releaseComparison('2.9.1', 'v2.9.0').status, 'warn')
+})
+
 test('failure report: one issue per workflow title', () => {
   const { findIssue } = require('./report-failure.cjs')
   const issues = [{ number: 3, title: 'Release links broken' }, { number: 4, title: 'Release workflow failed' }]

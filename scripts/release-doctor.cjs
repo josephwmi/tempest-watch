@@ -1,6 +1,7 @@
 // Answers "can I cut a release from this checkout, right now?"
 //
 //   npm run release:doctor
+//   npm run release:doctor -- --ci
 //
 // Read-only: it asks the same questions release:prepare asks and prints the
 // answers, so the reason a bump refuses — gh missing, gh logged out, a tree
@@ -11,7 +12,7 @@ const path = require('path')
 const { spawnSync } = require('child_process')
 const { previousReleaseLookup } = require('./release-tag.cjs')
 const notes = require('./release-notes.cjs')
-const { repoSlug } = require('./prepare-release.cjs')
+const { repoSlug, compareVersions } = require('./prepare-release.cjs')
 
 const ROOT = path.join(__dirname, '..')
 
@@ -49,11 +50,50 @@ function parseAuthStatus(text) {
   return state
 }
 
+// `--ci` says the checkout is a branch in a workflow, not the machine that will
+// cut the release: there is no personal gh login there, and a branch sits behind
+// main until it merges. Those two checks report and step aside instead of failing
+// the push. Everything else still fails, because a tree behind the published
+// release or a drifted doc is a mistake wherever it is found.
+function parseArgs(argv) {
+  const opts = { ci: false, error: '' }
+  for (const arg of argv) {
+    if (arg === '--ci') opts.ci = true
+    if (arg !== '--ci' && arg.charAt(0) === '-') opts.error = 'unknown option ' + arg
+  }
+  return opts
+}
+
+// app.json against the last published release: behind it means the bump was cut
+// from an old tree, while ahead of it is the normal window between the bump
+// commit and the publish that follows, so only one of the two is a failure.
+function releaseComparison(current, tag) {
+  const order = compareVersions(current, String(tag || '').replace(/^v/, ''))
+  if (order < 0) {
+    return {
+      status: 'fail',
+      text: 'app.json is ' + current + ', the last published release is ' + tag + ': this tree is behind the release'
+    }
+  }
+  if (order > 0) {
+    return {
+      status: 'warn',
+      text: 'app.json is ' + current + ', ahead of the last published release ' + tag + ': that release is still to be published'
+    }
+  }
+  return null
+}
+
 function git(args) {
   return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' })
 }
 
 function main() {
+  const opts = parseArgs(process.argv.slice(2))
+  if (opts.error) {
+    console.error(opts.error + ': only --ci is accepted')
+    process.exit(1)
+  }
   const results = []
   const add = (status, text) => results.push({ status: status, text: text })
 
@@ -69,7 +109,8 @@ function main() {
     const auth = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' })
     const state = parseAuthStatus(String(auth.stdout || '') + String(auth.stderr || ''))
     if (!state.loggedIn) {
-      add('fail', 'gh is not authenticated: run gh auth login')
+      if (opts.ci) add('skip', 'gh has no login in this checkout: set GH_TOKEN to read the published release here')
+      else add('fail', 'gh is not authenticated: run gh auth login')
     } else {
       add('ok', 'gh is authenticated as ' + state.account + ' (' + (state.scopes.join(', ') || 'no scopes reported') + ')')
       if (state.missingScopes.length) {
@@ -95,7 +136,9 @@ function main() {
     add('warn', 'this checkout shares no history with origin/main: the branch comparison does not apply')
   } else if (behind.status === 0) {
     const count = Number(String(behind.stdout).trim() || 0)
-    if (count > 0) add('fail', count + ' commit' + (count === 1 ? '' : 's') + ' behind origin/main: update before preparing a version')
+    const behindText = count + ' commit' + (count === 1 ? '' : 's') + ' behind origin/main'
+    if (count > 0 && opts.ci) add('skip', behindText + ': a branch is behind main until it merges')
+    else if (count > 0) add('fail', behindText + ': update before preparing a version')
     else add('ok', 'not behind origin/main')
   }
 
@@ -110,12 +153,9 @@ function main() {
       add('fail', 'cannot read the last published release (' + lookup.skipped + '): the version-code guard would be skipped')
     } else {
       if (lookup.ghProblem) add('warn', 'read the baseline from the local tag ' + lookup.previous.tag + ': gh said "' + lookup.ghProblem + '"')
-      if (lookup.previous.tag !== 'v' + app.version.name) {
-        add('fail', 'app.json is ' + app.version.name + ', the last published release is ' + lookup.previous.tag +
-          ': this tree is behind the release')
-      } else {
-        add('ok', 'app.json is ' + app.version.name + ', matching ' + lookup.previous.tag + ' (code ' + lookup.previous.code + ')')
-      }
+      const compared = releaseComparison(app.version.name, lookup.previous.tag)
+      if (compared) add(compared.status, compared.text)
+      else add('ok', 'app.json is ' + app.version.name + ', matching ' + lookup.previous.tag + ' (code ' + lookup.previous.code + ')')
     }
   }
 
@@ -142,7 +182,7 @@ function main() {
   console.log('Ready to prepare a version' + (warned ? ' (' + warned + ' warning' + (warned === 1 ? '' : 's') + ' above)' : '') + '.')
 }
 
-module.exports = { versionAtLeast, parseAuthStatus, MIN_GH }
+module.exports = { versionAtLeast, parseAuthStatus, parseArgs, releaseComparison, MIN_GH }
 
 if (require.main === module) {
   try {
