@@ -1476,6 +1476,22 @@ test('release notes: the changelog entry becomes the release body', () => {
   assert.equal(notesSection(log, '9.9.9'), '')
 })
 
+test('release notes: the release examples follow the version', () => {
+  const { exampleProblems, setExamples } = require('./release-notes.cjs')
+  const stale = 'run `npm run release:prepare 2.8.0`: it bumps\n' +
+    'gh workflow run release.yml --ref v2.8.0 -f republish=true\n'
+  assert.deepEqual(exampleProblems(stale, '2.9.0'), [
+    'release:prepare 2.8.0 should be release:prepare 2.9.0',
+    '--ref v2.8.0 should be --ref v2.9.0'
+  ])
+  const fixed = setExamples(stale, '2.9.0')
+  assert.equal(fixed, 'run `npm run release:prepare 2.9.0`: it bumps\n' +
+    'gh workflow run release.yml --ref v2.9.0 -f republish=true\n')
+  assert.deepEqual(exampleProblems(fixed, '2.9.0'), [])
+  // A document without the examples is left exactly as it is.
+  assert.equal(setExamples('No examples here.', '2.9.0'), 'No examples here.')
+})
+
 test('release: preparing a version bumps the code and opens the changelog entry', () => {
   const p = require('./prepare-release.cjs')
   assert.deepEqual(p.parseVersion('2.8.0'), [2, 8, 0])

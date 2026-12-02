@@ -36,6 +36,32 @@ const README_RULES = [
 // The preview page names the version in prose: "Zepp OS 5, version 2.5.0."
 const PREVIEW_RULE = { test: /version \d+\.\d+\.\d+\./, want: `version ${version}.` }
 
+// The "how to cut a release" examples name the version too: the command that
+// prepares it and the tag a republish runs from. They go stale the same way the
+// badges do, so --write fixes them and check() reports them.
+const EXAMPLE_RULES = (at) => [
+  { test: /release:prepare \d+\.\d+\.\d+/g, want: `release:prepare ${at}` },
+  { test: /--ref v\d+\.\d+\.\d+/g, want: `--ref v${at}` }
+]
+
+// The stale examples in one text, and that text with every one of them at this
+// version. Pure, so the tests can use them without touching the documentation.
+function exampleProblems(source, at) {
+  const problems = []
+  for (const rule of EXAMPLE_RULES(at)) {
+    for (const example of source.match(rule.test) || []) {
+      if (example !== rule.want) problems.push(`${example} should be ${rule.want}`)
+    }
+  }
+  return problems
+}
+
+function setExamples(source, at) {
+  let out = source
+  for (const rule of EXAMPLE_RULES(at)) out = out.replace(rule.test, rule.want)
+  return out
+}
+
 const releaseRef = /releases\/(tag|download)\/v\d+\.\d+\.\d+/g
 
 function check() {
@@ -70,6 +96,9 @@ function check() {
       if (name !== `1138029-Tempest-${version}-`) {
         problems.push(`${path.relative(ROOT, file)} names ${name}, not 1138029-Tempest-${version}-`)
       }
+    }
+    for (const problem of exampleProblems(src, version)) {
+      problems.push(`${path.relative(ROOT, file)}: ${problem}`)
     }
   }
 
@@ -107,6 +136,7 @@ function write() {
     src = src.replace(/releases\/tag\/v\d+\.\d+\.\d+/g, `releases/tag/${tag}`)
     src = src.replace(/releases\/download\/v\d+\.\d+\.\d+/g, `releases/download/${tag}`)
     src = src.replace(/1138029-Tempest-\d+\.\d+\.\d+-/g, `1138029-Tempest-${version}-`)
+    src = setExamples(src, version)
     fs.writeFileSync(file, src)
   }
 
@@ -151,7 +181,7 @@ if (process.argv.includes('--write')) {
 }
 
 const problems = check()
-module.exports = { notesSection, check, version }
+module.exports = { notesSection, check, version, exampleProblems, setExamples }
 
 // Only the command line reports: requiring this file from the tests must not
 // print, let alone exit, when the documentation is stale.
