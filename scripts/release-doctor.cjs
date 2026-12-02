@@ -84,6 +84,33 @@ function releaseComparison(current, tag) {
   return null
 }
 
+// A workflow checkout has no personal login, so there the missing one is said
+// out loud and the GH_TOKEN the workflow sets is what makes the published
+// release readable; on a machine it is the login the bump needs.
+function authVerdict(state, ci) {
+  if (state.loggedIn) {
+    return {
+      status: 'ok',
+      text: 'gh is authenticated as ' + state.account + ' (' + (state.scopes.join(', ') || 'no scopes reported') + ')'
+    }
+  }
+  if (ci) {
+    return { status: 'skip', text: 'gh has no login in this checkout: set GH_TOKEN to read the published release here' }
+  }
+  return { status: 'fail', text: 'gh is not authenticated: run gh auth login' }
+}
+
+// A branch is behind main until it merges, which is why CI reports the count
+// instead of failing; the same count on a machine about to cut the release is
+// the mistake this check exists for.
+function behindVerdict(count, ci) {
+  const n = Number(count) || 0
+  if (n <= 0) return null
+  const text = n + ' commit' + (n === 1 ? '' : 's') + ' behind origin/main'
+  if (ci) return { status: 'skip', text: text + ': a branch is behind main until it merges' }
+  return { status: 'fail', text: text + ': update before preparing a version' }
+}
+
 function git(args) {
   return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' })
 }
@@ -106,17 +133,13 @@ function main() {
     if (versionAtLeast(found, MIN_GH)) add('ok', 'gh ' + found)
     else add('warn', 'gh ' + found + ' is older than ' + MIN_GH + ': upgrade before the login hint moves again')
 
-    const auth = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' })
-    const state = parseAuthStatus(String(auth.stdout || '') + String(auth.stderr || ''))
-    if (!state.loggedIn) {
-      if (opts.ci) add('skip', 'gh has no login in this checkout: set GH_TOKEN to read the published release here')
-      else add('fail', 'gh is not authenticated: run gh auth login')
-    } else {
-      add('ok', 'gh is authenticated as ' + state.account + ' (' + (state.scopes.join(', ') || 'no scopes reported') + ')')
-      if (state.missingScopes.length) {
-        add('warn', 'gh is missing the ' + state.missingScopes.join(', ') +
-          ' scope: gh auth refresh -h github.com -s ' + state.missingScopes.join(','))
-      }
+    const probe = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8' })
+    const state = parseAuthStatus(String(probe.stdout || '') + String(probe.stderr || ''))
+    const login = authVerdict(state, opts.ci)
+    add(login.status, login.text)
+    if (state.loggedIn && state.missingScopes.length) {
+      add('warn', 'gh is missing the ' + state.missingScopes.join(', ') +
+        ' scope: gh auth refresh -h github.com -s ' + state.missingScopes.join(','))
     }
   }
 
@@ -136,9 +159,8 @@ function main() {
     add('warn', 'this checkout shares no history with origin/main: the branch comparison does not apply')
   } else if (behind.status === 0) {
     const count = Number(String(behind.stdout).trim() || 0)
-    const behindText = count + ' commit' + (count === 1 ? '' : 's') + ' behind origin/main'
-    if (count > 0 && opts.ci) add('skip', behindText + ': a branch is behind main until it merges')
-    else if (count > 0) add('fail', behindText + ': update before preparing a version')
+    const drift = behindVerdict(count, opts.ci)
+    if (drift) add(drift.status, drift.text)
     else add('ok', 'not behind origin/main')
   }
 
@@ -155,7 +177,8 @@ function main() {
       if (lookup.ghProblem) add('warn', 'read the baseline from the local tag ' + lookup.previous.tag + ': gh said "' + lookup.ghProblem + '"')
       const compared = releaseComparison(app.version.name, lookup.previous.tag)
       if (compared) add(compared.status, compared.text)
-      else add('ok', 'app.json is ' + app.version.name + ', matching ' + lookup.previous.tag + ' (code ' + lookup.previous.code + ')')
+      else add('ok', 'app.json is ' + app.version.name + ' (code ' + app.version.code + '), matching ' + lookup.previous.tag +
+        ' (published code ' + lookup.previous.code + ')')
     }
   }
 
@@ -182,7 +205,15 @@ function main() {
   console.log('Ready to prepare a version' + (warned ? ' (' + warned + ' warning' + (warned === 1 ? '' : 's') + ' above)' : '') + '.')
 }
 
-module.exports = { versionAtLeast, parseAuthStatus, parseArgs, releaseComparison, MIN_GH }
+module.exports = {
+  versionAtLeast,
+  parseAuthStatus,
+  parseArgs,
+  releaseComparison,
+  authVerdict,
+  behindVerdict,
+  MIN_GH
+}
 
 if (require.main === module) {
   try {

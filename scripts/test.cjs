@@ -1800,6 +1800,39 @@ test('doctor: a branch checkout is not a release checkout', () => {
   assert.equal(doctor.releaseComparison('2.9.1', 'v2.9.0').status, 'warn')
 })
 
+test('doctor: the checks that only apply off a branch report instead of failing', () => {
+  const doctor = require('./release-doctor.cjs')
+  const anonymous = doctor.parseAuthStatus('You are not logged into any GitHub hosts')
+  assert.equal(doctor.authVerdict(anonymous, false).status, 'fail')
+  const onCi = doctor.authVerdict(anonymous, true)
+  assert.equal(onCi.status, 'skip')
+  assert.match(onCi.text, /GH_TOKEN/, 'the skip says how to give CI a login')
+  const loggedIn = doctor.parseAuthStatus('Logged in to github.com account josephwmi (keyring)')
+  assert.deepEqual(doctor.authVerdict(loggedIn, true), {
+    status: 'ok',
+    text: 'gh is authenticated as josephwmi (no scopes reported)'
+  })
+  assert.equal(doctor.behindVerdict(0, true), null)
+  assert.equal(doctor.behindVerdict(0, false), null)
+  assert.deepEqual(doctor.behindVerdict(1, false), {
+    status: 'fail',
+    text: '1 commit behind origin/main: update before preparing a version'
+  })
+  assert.deepEqual(doctor.behindVerdict(3, true), {
+    status: 'skip',
+    text: '3 commits behind origin/main: a branch is behind main until it merges'
+  })
+})
+
+test('version code: a hand-edited code is refused', () => {
+  const check = require('./check-version-code.cjs')
+  assert.equal(check.codeMismatch({ name: '2.9.0', code: 20900 }), null)
+  assert.match(check.codeMismatch({ name: '2.9.0', code: 19 }), /has version code 19 but 2\.9\.0 derives 20900/)
+  assert.match(check.codeMismatch({ name: '2.9.1', code: 20900 }), /2\.9\.1 derives 20901/)
+  assert.match(check.codeMismatch({ name: '2.100.0', code: 21000 }), /cannot derive a version code/)
+  assert.equal(check.codeMismatch(require('../app.json').app.version), null, 'app.json carries the code its version derives')
+})
+
 test('failure report: one issue per workflow title', () => {
   const { findIssue } = require('./report-failure.cjs')
   const issues = [{ number: 3, title: 'Release links broken' }, { number: 4, title: 'Release workflow failed' }]
