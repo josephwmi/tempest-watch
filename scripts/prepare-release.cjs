@@ -2,7 +2,6 @@
 // regenerates the preview page.
 //
 //   npm run release:prepare <version>
-//   npm run release:prepare <version> --code <higher-code>
 //   npm run release:prepare <version> --dry-run
 //
 // It does not invent the changelog words: it inserts the heading and leaves the
@@ -53,18 +52,13 @@ function compareVersions(a, b) {
 }
 
 function usage() {
-  console.error('usage: node scripts/prepare-release.cjs <version> [--code N] [--dry-run] [--allow-dirty] [--allow-stale]')
+  console.error('usage: node scripts/prepare-release.cjs <version> [--dry-run] [--allow-dirty] [--allow-stale]')
 }
 
 function parseArgs(argv) {
-  const opts = { version: '', code: undefined, dryRun: false, allowDirty: false, allowStale: false, error: '' }
+  const opts = { version: '', dryRun: false, allowDirty: false, allowStale: false, error: '' }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
-    if (arg === '--code') {
-      const value = argv[++i]
-      opts.code = value === undefined ? NaN : Number(value)
-      continue
-    }
     if (arg === '--dry-run') {
       opts.dryRun = true
       continue
@@ -97,14 +91,15 @@ function codeForVersion(version) {
 }
 
 // The next version must be new and moving forward; the code must too, because
-// the watch app store ignores a package whose code is not higher. --code still
-// overrides it for the odd reseed.
-function planBump(current, next, code) {
+// the watch app store ignores a package whose code is not higher. There is no
+// flag to pass a code by hand: the bump derives it, and the post-bump check
+// rolls back anything else.
+function planBump(current, next) {
   if (!parseVersion(next)) return { error: 'version must be three numbers, like 1.2.3; got ' + next }
   if (compareVersions(next, current.name) <= 0) {
     return { error: next + ' is not newer than ' + current.name }
   }
-  const bumped = typeof code === 'number' ? code : codeForVersion(next)
+  const bumped = codeForVersion(next)
   if (!isFinite(bumped) || bumped <= Number(current.code)) {
     return { error: 'version code must be above ' + current.code }
   }
@@ -150,7 +145,7 @@ function checkCode(code, previous) {
   if (!previous) return null
   if (Number(code) <= Number(previous.code)) {
     return 'version code ' + code + ' is not newer than ' + previous.code + ' in ' + previous.tag +
-      ': pass --code above it'
+      ': the bump must move past ' + previous.tag
   }
   return null
 }
@@ -208,7 +203,7 @@ function dirtyProblem(statusText) {
 // `git status` string instead of a network and a checkout.
 function planPreparation(current, next, options) {
   const opts = options || {}
-  const plan = planBump(current, next, opts.code)
+  const plan = planBump(current, next)
   if (plan.error) return { error: plan.error, notes: [] }
 
   const previous = opts.previous || null
@@ -264,7 +259,6 @@ function main() {
     : { previous: null, skipped: '', source: '', ghProblem: '' }
 
   const outcome = planPreparation(app.app.version, opts.version, {
-    code: opts.code,
     previous: lookup.previous,
     skipped: lookup.skipped,
     ghProblem: lookup.ghProblem,

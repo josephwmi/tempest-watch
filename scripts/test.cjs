@@ -1534,14 +1534,12 @@ test('release: preparing a version bumps the code and opens the changelog entry'
   assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0'), { name: '2.8.0', code: 20800 })
   assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.7.0').error, '2.7.0 is not newer than 2.7.0')
   assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.8').error, 'version must be three numbers, like 1.2.3; got 2.8')
-  assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 25), { name: '2.8.0', code: 25 })
-  assert.match(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 17).error, /above 17/)
 
   // The code is checked against the last published release before writing.
   assert.equal(p.checkCode(18, null), null, 'a first release has nothing to compare with')
   assert.equal(p.checkCode(18, { tag: 'v2.8.0', code: 17 }), null)
   assert.match(p.checkCode(17, { tag: 'v2.8.0', code: 17 }), /not newer than 17 in v2\.8\.0/)
-  assert.match(p.checkCode(16, { tag: 'v2.8.0', code: 17 }), /pass --code/)
+  assert.match(p.checkCode(16, { tag: 'v2.8.0', code: 17 }), /must move past v2\.8\.0/)
 
   const src = '{\n  "app": {\n    "version": {\n      "code": 17,\n      "name": "2.7.0"\n    }\n  }\n}\n'
   const bumped = p.bumpAppJson(src, { name: '2.8.0', code: 18 })
@@ -1731,15 +1729,13 @@ test('release: prepare understands its flags', () => {
   const { parseArgs } = require('./prepare-release.cjs')
   assert.deepEqual(parseArgs(['2.9.1']), {
     version: '2.9.1',
-    code: undefined,
     dryRun: false,
     allowDirty: false,
     allowStale: false,
     error: ''
   })
-  const all = parseArgs(['--dry-run', '2.9.1', '--code', '25', '--allow-dirty', '--allow-stale'])
+  const all = parseArgs(['--dry-run', '2.9.1', '--allow-dirty', '--allow-stale'])
   assert.equal(all.version, '2.9.1')
-  assert.equal(all.code, 25)
   assert.equal(all.dryRun, true)
   assert.equal(all.allowDirty, true)
   assert.equal(all.allowStale, true)
@@ -1756,8 +1752,8 @@ test('release: the version code comes from the version', () => {
   // Derived, so a newer version always clears the published code.
   assert.deepEqual(p.planBump({ name: '2.9.0', code: 19 }, '2.9.1'), { name: '2.9.1', code: 20901 })
   assert.deepEqual(p.planBump({ name: '2.9.0', code: 20900 }, '2.10.0'), { name: '2.10.0', code: 21000 })
-  // --code still overrides it for a reseed above the published one.
-  assert.deepEqual(p.planBump({ name: '2.9.0', code: 19 }, '2.9.1', 25), { name: '2.9.1', code: 25 })
+  // The flag that let a reseed pick its own code is gone: it could only fail.
+  assert.match(p.parseArgs(['--code', '25', '2.9.1']).error, /unknown option --code/)
 })
 
 test('links: every URL names the documents that carry it', () => {
