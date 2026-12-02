@@ -2,7 +2,11 @@ import * as hmUI from '@zos/ui'
 import { log as Logger } from '@zos/utils'
 import { BasePage } from '@zeppos/zml/base-page'
 import { getDeviceInfo, SCREEN_SHAPE_SQUARE } from '@zos/device'
-import { onGesture, offGesture, GESTURE_LEFT, GESTURE_RIGHT } from '@zos/interaction'
+import {
+  onGesture, offGesture, GESTURE_LEFT, GESTURE_RIGHT,
+  onKey, offKey, KEY_UP, KEY_DOWN, KEY_EVENT_CLICK,
+  onDigitalCrown, offDigitalCrown, KEY_HOME
+} from '@zos/interaction'
 import { gettext } from 'i18n'
 
 import { AUTO_REFRESH_MS, ERR, STALE_AFTER_S, isConfigured, normalizeConfig } from '../utils/constants'
@@ -36,6 +40,9 @@ const AGE_TICK_MS = 30000
 // settles, or a phone that walked away. Past this the page gives up instead of
 // waiting on a reply that cannot arrive.
 const REQUEST_TIMEOUT_MS = 15000
+// A crown turn pages once it has travelled this far, so a slow turn does not
+// skip screens and a fast flick still moves one page at a time.
+const CROWN_STEP_DEGREES = 24
 
 function label(opts) {
   return hmUI.createWidget(hmUI.widget.TEXT, Object.assign({
@@ -152,6 +159,16 @@ Page(
       } catch (e) {
         // the runtime may already have torn the listener down
       }
+      try {
+        offKey()
+      } catch (e) {
+        // the runtime may already have torn the listener down
+      }
+      try {
+        offDigitalCrown()
+      } catch (e) {
+        // the runtime may already have torn the listener down
+      }
     },
 
     build() {
@@ -223,6 +240,8 @@ Page(
       })
 
       this.bindGestures()
+      this.bindKeys()
+      this.bindCrown()
       this.startTimers()
       this.showPage(this.state.page)
       this.paintStatus()
@@ -251,6 +270,51 @@ Page(
       } catch (e) {
         // Older firmware: the < and > buttons still page through the screens.
         logger.log('gestures unavailable: ' + e)
+      }
+    },
+
+    // The simulator has a keyboard and a crown instead of a touchscreen, and
+    // watches with side buttons page the same way. KEY_DOWN and a clockwise
+    // crown turn go forward; KEY_UP and a counter-clockwise turn go back.
+    bindKeys() {
+      try {
+        onKey({
+          callback: (key, keyEvent) => {
+            if (keyEvent !== KEY_EVENT_CLICK) return false
+            if (key === KEY_DOWN) {
+              this.turn(1)
+              return true
+            }
+            if (key === KEY_UP) {
+              this.turn(-1)
+              return true
+            }
+            return false
+          }
+        })
+      } catch (e) {
+        logger.log('keys unavailable: ' + e)
+      }
+    },
+
+    bindCrown() {
+      let travelled = 0
+      try {
+        onDigitalCrown({
+          callback: (key, degree) => {
+            if (key !== KEY_HOME) return
+            travelled += degree
+            if (travelled <= -CROWN_STEP_DEGREES) {
+              travelled = 0
+              this.turn(1)
+            } else if (travelled >= CROWN_STEP_DEGREES) {
+              travelled = 0
+              this.turn(-1)
+            }
+          }
+        })
+      } catch (e) {
+        logger.log('crown unavailable: ' + e)
       }
     },
 

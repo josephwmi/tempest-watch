@@ -692,7 +692,15 @@ async function loadPage() {
     'export function onGesture() {}',
     'export function offGesture() {}',
     'export const GESTURE_LEFT = 1',
-    'export const GESTURE_RIGHT = 2'
+    'export const GESTURE_RIGHT = 2',
+    'export function onKey() {}',
+    'export function offKey() {}',
+    'export const KEY_UP = 3',
+    'export const KEY_DOWN = 4',
+    'export const KEY_HOME = 5',
+    'export const KEY_EVENT_CLICK = 6',
+    'export function onDigitalCrown() {}',
+    'export function offDigitalCrown() {}'
   ].join('\n'))
 
   put('node_modules/@zeppos/zml/package.json', JSON.stringify({
@@ -1147,6 +1155,16 @@ test('watch page: localized, swipeable and auto refreshing', () => {
   assert.match(src, /STALE_AFTER_S/, 'an old reading is marked stale as it ages')
   // On the first page a right swipe is the system back gesture.
   assert.match(src, /this\.state\.page === 0\) return false/)
+})
+
+test('watch page: the keys and crown page through the seven screens', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
+  assert.match(src, /onKey\(\{/, 'the watch keys are registered')
+  assert.match(src, /offKey\(\)/, 'the key listener is released')
+  assert.match(src, /KEY_DOWN/, 'one key turns the page forward')
+  assert.match(src, /KEY_UP/, 'one key turns the page back')
+  assert.match(src, /onDigitalCrown\(\{/, 'the digital crown is registered')
+  assert.match(src, /offDigitalCrown\(\)/, 'the crown listener is released')
 })
 
 // --- multi-device layout ---------------------------------------------------

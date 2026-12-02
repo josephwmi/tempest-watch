@@ -3,6 +3,13 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.0
+
+- The up and down keys page through the seven screens, and so does turning the
+  digital crown, so the simulator's keyboard can page the app instead of only the
+  on-screen buttons and swipes. A right swipe on the first page still closes the
+  app.
+
 ## 2.8.0
 
 - A sunrise and sunset screen: the station's own clock times for today and how
