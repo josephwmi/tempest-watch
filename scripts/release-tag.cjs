@@ -141,6 +141,6 @@ function main() {
   else console.log('publishing ' + result.tag + ' (code ' + trigger.code + ')')
 }
 
-module.exports = { planRelease }
+module.exports = { planRelease, previousRelease }
 
 if (require.main === module) main()

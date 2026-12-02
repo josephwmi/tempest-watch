@@ -1431,6 +1431,12 @@ test('links: only this repository is checked, duplicates dropped', () => {
   ])
 })
 
+test('links: every document the docs checker reads is link checked', () => {
+  const links = require('./check-links.cjs')
+  const notes = require('./release-notes.cjs')
+  assert.deepEqual(links.DOCS.slice().sort(), notes.DOCS.slice().sort())
+})
+
 test('release: a republish replaces the asset, a dry run publishes nothing', () => {
   const { planRelease } = require('./release-tag.cjs')
   const tag = {
@@ -1478,18 +1484,45 @@ test('release notes: the changelog entry becomes the release body', () => {
 
 test('release notes: the release examples follow the version', () => {
   const { exampleProblems, setExamples } = require('./release-notes.cjs')
-  const stale = 'run `npm run release:prepare 2.8.0`: it bumps\n' +
-    'gh workflow run release.yml --ref v2.8.0 -f republish=true\n'
-  assert.deepEqual(exampleProblems(stale, '2.9.0'), [
-    'release:prepare 2.8.0 should be release:prepare 2.9.0',
-    '--ref v2.8.0 should be --ref v2.9.0'
+  // The republish example names this release, so it follows the version.
+  const stale = 'gh workflow run release.yml --ref v2.8.0 -f republish=true\n'
+  assert.deepEqual(exampleProblems(stale, '2.9.0'), ['--ref v2.8.0 should be --ref v2.9.0'])
+  assert.equal(setExamples(stale, '2.9.0'), 'gh workflow run release.yml --ref v2.9.0 -f republish=true\n')
+  // The prepare example names the next version: this one would refuse to run.
+  const prepare = 'run `npm run release:prepare 2.8.0`: it bumps\n'
+  assert.deepEqual(exampleProblems(prepare, '2.9.0'), [
+    'release:prepare 2.8.0 is not newer than 2.9.0: use release:prepare <next-version>'
   ])
-  const fixed = setExamples(stale, '2.9.0')
-  assert.equal(fixed, 'run `npm run release:prepare 2.9.0`: it bumps\n' +
-    'gh workflow run release.yml --ref v2.9.0 -f republish=true\n')
-  assert.deepEqual(exampleProblems(fixed, '2.9.0'), [])
+  assert.equal(setExamples(prepare, '2.9.0'), 'run `npm run release:prepare <next-version>`: it bumps\n')
+  // The placeholder and a newer version are already right.
+  assert.deepEqual(exampleProblems('release:prepare <next-version>', '2.9.0'), [])
+  assert.deepEqual(exampleProblems('release:prepare 3.0.0', '2.9.0'), [])
+  assert.equal(setExamples('release:prepare <next-version>', '2.9.0'), 'release:prepare <next-version>')
   // A document without the examples is left exactly as it is.
   assert.equal(setExamples('No examples here.', '2.9.0'), 'No examples here.')
+})
+
+test('release notes: an entry with no words is not published', () => {
+  const { entryProblems } = require('./release-notes.cjs')
+  assert.deepEqual(entryProblems('## 2.9.0\n\n- \n\n## 2.8.0\n\n- old\n', '2.9.0'), [
+    'CHANGELOG.md has no words for 2.9.0 yet: fill in the "## 2.9.0" entry'
+  ])
+  assert.deepEqual(entryProblems('## 2.9.0\n\n- real words\n', '2.9.0'), [])
+  // A missing entry is check()'s problem, not this one's.
+  assert.deepEqual(entryProblems('# Changelog\n\n## 2.8.0\n\n- old\n', '2.9.0'), [])
+})
+
+test('release notes: a version the docs name is current or history', () => {
+  const { versionProblems } = require('./release-notes.cjs')
+  assert.deepEqual(versionProblems('Current version: **2.9.0**', '2.9.0'), [])
+  assert.deepEqual(versionProblems('removed in v2.0.0', '2.9.0'), [])
+  assert.deepEqual(versionProblems('a next one: v3.0.0', '2.9.0'), [])
+  assert.deepEqual(versionProblems('shipped in version 2.7.5.', '2.9.0'), [
+    'names 2.7.5, which is neither 2.9.0 nor a release it is telling the history of'
+  ])
+  // The examples with their own rules are not reported twice.
+  assert.deepEqual(versionProblems('release:prepare 2.8.0', '2.9.0'), [])
+  assert.deepEqual(versionProblems('--ref v2.8.0', '2.9.0'), [])
 })
 
 test('release: preparing a version bumps the code and opens the changelog entry', () => {
@@ -1500,9 +1533,15 @@ test('release: preparing a version bumps the code and opens the changelog entry'
   assert.equal(p.compareVersions('2.8.0', '2.10.0'), -1)
   assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0'), { name: '2.8.0', code: 18 })
   assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.7.0').error, '2.7.0 is not newer than 2.7.0')
-  assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.8').error, 'version must look like 2.8.0, got 2.8')
+  assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.8').error, 'version must be three numbers, like 1.2.3; got 2.8')
   assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 25), { name: '2.8.0', code: 25 })
   assert.match(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 17).error, /above 17/)
+
+  // The code is checked against the last published release before writing.
+  assert.equal(p.checkCode(18, null), null, 'a first release has nothing to compare with')
+  assert.equal(p.checkCode(18, { tag: 'v2.8.0', code: 17 }), null)
+  assert.match(p.checkCode(17, { tag: 'v2.8.0', code: 17 }), /not newer than 17 in v2\.8\.0/)
+  assert.match(p.checkCode(16, { tag: 'v2.8.0', code: 17 }), /pass --code/)
 
   const src = '{\n  "app": {\n    "version": {\n      "code": 17,\n      "name": "2.7.0"\n    }\n  }\n}\n'
   const bumped = p.bumpAppJson(src, { name: '2.8.0', code: 18 })
@@ -1520,6 +1559,29 @@ test('release: preparing a version bumps the code and opens the changelog entry'
   const crlfNext = p.insertChangelog(crlf, '2.8.0')
   assert.ok(crlfNext.indexOf('## 2.8.0\r\n\r\n- \r\n\r\n## 2.7.0') !== -1)
   assert.ok(!/[^\r]\n/.test(crlfNext), 'no bare LF was introduced')
+})
+
+test('release: every helper the prepare script needs is exported', () => {
+  const releaseTag = require('./release-tag.cjs')
+  // release:prepare reads the last published release through this, so it has
+  // to be exported: it was not, and a checkout with an origin remote threw
+  // before it wrote anything.
+  assert.equal(typeof releaseTag.previousRelease, 'function', 'release-tag.cjs must export previousRelease')
+
+  // The same trap in general: a destructured require of a sibling script is
+  // undefined at call time, and only the file-writing path would notice.
+  const src = fs.readFileSync(path.join(__dirname, 'prepare-release.cjs'), 'utf8')
+  const re = /const \{([^}]+)\} = require\('\.\/([\w.-]+)'\)/g
+  let found = 0
+  let m
+  while ((m = re.exec(src))) {
+    found++
+    const mod = require('./' + m[2])
+    for (const name of m[1].split(',').map((s) => s.trim()).filter(Boolean)) {
+      assert.notEqual(mod[name], undefined, m[2] + ' does not export ' + name + ', which prepare-release.cjs uses')
+    }
+  }
+  assert.ok(found > 0, 'prepare-release.cjs has a sibling require to check')
 })
 
 test('failure report: one issue per workflow title', () => {
@@ -1701,6 +1763,31 @@ test('package: the verifier rejects a package that drifts from app.json', () => 
   const noCard = JSON.parse(JSON.stringify(inner))
   delete noCard.module['app-widget']
   assert.ok(v.checkInnerApp(noCard, expected).some((p) => p.indexOf('shortcut card') !== -1))
+})
+
+test('package: the README describes the last verified build', () => {
+  const v = require('./verify-build.cjs')
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')
+  const stated = v.statedBuild(readme)
+  assert.deepEqual(stated, {
+    count: 12,
+    round: [360, 416, 454, 466, 480],
+    square: [[320, 380], [390, 450], [432, 514]]
+  })
+  const mk = (type, res) => ({ platforms: [{ screenType: type, screenResolution: res }] })
+  const zpks = []
+  stated.round.forEach((w) => zpks.push(mk('round', w + 'x' + w)))
+  stated.square.forEach(([w, h]) => zpks.push(mk('square', w + 'x' + h)))
+  while (zpks.length < stated.count) zpks.push(Object.assign({}, zpks[0]))
+  assert.deepEqual(v.buildProblems(stated, { zpks }), [])
+  // One dropped package, or a watch the README does not name, is caught.
+  assert.ok(v.buildProblems(stated, { zpks: zpks.slice(1) }).some((p) => p.indexOf('11') !== -1))
+  assert.ok(
+    v.buildProblems(stated, { zpks: zpks.concat([mk('round', '390x390')]) }).some((p) => p.indexOf('390') !== -1)
+  )
+  // No sentence, no claim: nothing to compare with.
+  assert.equal(v.statedBuild('# no claim'), null)
+  assert.deepEqual(v.buildProblems(null, { zpks: [] }), [])
 })
 
 test('preview: the generated screens show words, not translation keys', () => {

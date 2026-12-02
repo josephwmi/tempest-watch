@@ -112,6 +112,69 @@ function checkInnerApp(app, expected) {
   return problems
 }
 
+// What README.md says the last verified build wrote: "12 per-device packages:
+// round 360, 416, ... and square 320 x 380, ...". verify() compares that
+// sentence with the archive it opened, so a build that adds or drops a watch
+// cannot leave the README describing the package that came before it.
+function statedBuild(readme) {
+  const stated = /(\d+) per-device packages:([^.\n]*)/.exec(readme)
+  if (!stated) return null
+  const tail = stated[2]
+  const at = tail.indexOf('and square ')
+  if (at === -1) return null
+  const round = (tail.slice(0, at).match(/\d+/g) || []).map(Number)
+  const square = []
+  const pairs = tail.slice(at + 'and square '.length).match(/(\d+)\s*x\s*(\d+)/g) || []
+  pairs.forEach((pair) => {
+    const size = pair.match(/(\d+)\s*x\s*(\d+)/)
+    square.push([Number(size[1]), Number(size[2])])
+  })
+  return { count: Number(stated[1]), round: round, square: square }
+}
+
+// Every resolution the archive carries, per screen shape, as plain numbers.
+function buildResolutions(manifest) {
+  const round = []
+  const square = []
+  const zpks = (manifest && manifest.zpks) || []
+  zpks.forEach((entry) => {
+    ;((entry && entry.platforms) || []).forEach((platform) => {
+      const size = String((platform && platform.screenResolution) || '').match(/^(\d+)x(\d+)$/)
+      if (!size) return
+      const w = Number(size[1])
+      const h = Number(size[2])
+      if (platform.screenType === 'round') {
+        if (round.indexOf(w) === -1) round.push(w)
+      } else if (platform.screenType === 'square' && !square.some((pair) => pair[0] === w && pair[1] === h)) {
+        square.push([w, h])
+      }
+    })
+  })
+  return { count: zpks.length, round: round, square: square }
+}
+
+function buildProblems(stated, manifest) {
+  const problems = []
+  if (!stated) return problems
+  const actual = buildResolutions(manifest)
+  if (actual.count !== stated.count) {
+    problems.push(`README says ${stated.count} per-device packages, the archive has ${actual.count}`)
+  }
+  const sorted = (list) => list.slice().sort((a, b) => a - b)
+  if (sorted(stated.round).join(',') !== sorted(actual.round).join(',')) {
+    problems.push(`README says round ${sorted(stated.round).join(', ')}, the archive has ${sorted(actual.round).join(', ')}`)
+  }
+  const shape = (pairs) =>
+    pairs
+      .map((pair) => pair[0] + 'x' + pair[1])
+      .sort()
+      .join(', ')
+  if (shape(stated.square) !== shape(actual.square)) {
+    problems.push(`README says square ${shape(stated.square)}, the archive has ${shape(actual.square)}`)
+  }
+  return problems
+}
+
 function packageJson(zpkPath) {
   // A device package holds app.json next to device.zip; older zeus versions put
   // the manifest inside device.zip instead.
@@ -132,6 +195,11 @@ function verify(filePath) {
   if (names.indexOf('manifest.json') === -1) throw new Error('the .zab has no manifest.json')
   const manifest = json(filePath, 'manifest.json')
   checkManifest(manifest, expected).forEach((p) => problems.push(p))
+
+  // The README describes the same build this archive is: a watch added or
+  // dropped by a build would otherwise leave it listing the old package.
+  const stated = statedBuild(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'))
+  buildProblems(stated, manifest).forEach((p) => problems.push(p))
 
   // A package the manifest does not name would still sit in the archive.
   names
@@ -201,6 +269,6 @@ function main() {
   )
 }
 
-module.exports = { expectedFrom, checkManifest, checkInnerApp }
+module.exports = { expectedFrom, checkManifest, checkInnerApp, statedBuild, buildProblems }
 
 if (require.main === module) main()

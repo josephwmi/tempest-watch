@@ -216,9 +216,9 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 Current version: **2.9.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
-When you cut a new version, run `npm run release:prepare 2.9.0`: it bumps
+When you cut a new version, run `npm run release:prepare <next-version>`: it bumps
 `app.version.name` and `.code`, inserts the changelog heading, and runs
-`node scripts/release-notes.cjs --write`. That script reads `app.json` rather
+`node scripts/release-notes.cjs --write` (which regenerates the preview page). That script reads `app.json` rather
 than trusting these words: it updates this README, both install guides and
 `package.json`, and `npm run check` (run by CI) fails if any of them, or the
 newest changelog entry, have drifted again. CI also fails when a string the app

@@ -10,7 +10,7 @@
     "qr": "node scripts/make-qr.cjs",
     "verify": "node scripts/verify-build.cjs",
     "release:prepare": "node scripts/prepare-release.cjs",
-    "check": "node scripts/release-notes.cjs && node scripts/check-i18n.cjs && node scripts/make-preview.cjs --check"
+    "check": "node scripts/release-notes.cjs && node scripts/release-notes.cjs --check-entry && node scripts/check-i18n.cjs && node scripts/make-preview.cjs --check"
   },
   "author": "",
   "license": "MIT",

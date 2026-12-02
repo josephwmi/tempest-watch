@@ -12,7 +12,7 @@ const path = require('path')
 
 const ROOT = path.join(__dirname, '..')
 const REPO = 'josephwmi/tempest-watch'
-const DOCS = ['README.md', 'docs/INSTALL.md', 'docs/app-preview.html']
+const DOCS = ['README.md', 'docs/INSTALL.md', 'docs/INSTALL-ALT.md', 'docs/app-preview.html']
 // The URL that every install guide points at, built here because no document
 // can contain this release's name before the release exists.
 const ASSET_NAME = 'tempest-watch-balance2.zab'
@@ -93,7 +93,7 @@ async function main() {
   console.log('\nall ' + urls.length + ' repository links resolve')
 }
 
-module.exports = { extractUrls, isRepoUrl, releaseUrls, ASSET_NAME }
+module.exports = { extractUrls, isRepoUrl, releaseUrls, ASSET_NAME, DOCS }
 
 if (require.main === module) {
   main().catch((e) => {

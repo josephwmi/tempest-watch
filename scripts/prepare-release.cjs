@@ -1,14 +1,20 @@
-// Starts the next version: bumps app.json and opens a changelog entry for it.
+// Starts the next version: bumps app.json, opens a changelog entry for it and
+// regenerates the preview page.
 //
-//   npm run release:prepare 2.8.0
-//   npm run release:prepare 2.8.0 --code 19
+//   npm run release:prepare <version>
+//   npm run release:prepare <version> --code <higher-code>
 //
 // It does not invent the changelog words: it inserts the heading and leaves the
 // bullets for you. `node scripts/release-notes.cjs --write` then updates every
-// document that names the version. Both helpers are pure and unit tested.
+// document that names the version, and regenerates the preview page. The
+// version code is refused before anything is written when it is not above the
+// last published release (read with gh, and skipped when there is no gh or no
+// release yet). Both helpers are pure and unit tested.
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
+const NOTES = require('./release-notes.cjs')
+const { previousRelease } = require('./release-tag.cjs')
 
 const ROOT = path.join(__dirname, '..')
 const APP = path.join(ROOT, 'app.json')
@@ -33,7 +39,7 @@ function compareVersions(a, b) {
 // The next version must be new and moving forward; the code must too, because
 // the watch app store ignores a package whose code is not higher.
 function planBump(current, next, code) {
-  if (!parseVersion(next)) return { error: 'version must look like 2.8.0, got ' + next }
+  if (!parseVersion(next)) return { error: 'version must be three numbers, like 1.2.3; got ' + next }
   if (compareVersions(next, current.name) <= 0) {
     return { error: next + ' is not newer than ' + current.name }
   }
@@ -64,6 +70,30 @@ function insertChangelog(text, version) {
   return text.slice(0, first) + entry + text.slice(first)
 }
 
+// The repository 'owner/name' from origin, or '' when there is no remote: a
+// shallow or offline checkout still prepares a bump, just without the check.
+function repoSlug() {
+  const remote = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' })
+  if (remote.status !== 0 || !remote.stdout) return ''
+  const match = String(remote.stdout)
+    .trim()
+    .match(/github\.com[:/]+([^/]+)\/([^/]+?)(?:\.git)?$/)
+  return match ? match[1] + '/' + match[2] : ''
+}
+
+// The published package's code must move forward: the watch app store ignores
+// an update whose code is not above the last published one. Caught here, before
+// the bump is committed, rather than at publish time. Pure, so the tests use
+// it without gh; no previous release means nothing to compare with.
+function checkCode(code, previous) {
+  if (!previous) return null
+  if (Number(code) <= Number(previous.code)) {
+    return 'version code ' + code + ' is not newer than ' + previous.code + ' in ' + previous.tag +
+      ': pass --code above it'
+  }
+  return null
+}
+
 function main() {
   const next = process.argv[2]
   if (!next || next.startsWith('-')) {
@@ -80,19 +110,34 @@ function main() {
     process.exit(1)
   }
 
-  const appBefore = fs.readFileSync(APP)
-  const logBefore = fs.readFileSync(CHANGELOG)
-  fs.writeFileSync(APP, bumpAppJson(appBefore.toString('utf8'), plan))
-  fs.writeFileSync(CHANGELOG, insertChangelog(logBefore.toString('utf8'), plan.name))
+  // The code must move forward before anything is written.
+  const repo = repoSlug()
+  const previous = repo ? previousRelease(repo) : null
+  const codeProblem = checkCode(plan.code, previous)
+  if (codeProblem) {
+    console.error(codeProblem)
+    process.exit(1)
+  }
+
+  // Every file the step below can write is put back if it fails: a
+  // half-bumped tree is worse than none.
+  const touched = [APP, CHANGELOG, path.join(ROOT, 'package.json'), path.join(ROOT, 'package-lock.json')]
+    .concat(NOTES.DOCS.map((file) => path.join(ROOT, file)))
+  const before = new Map()
+  for (const file of touched) if (fs.existsSync(file)) before.set(file, fs.readFileSync(file))
+  const restore = () => {
+    for (const [file, bytes] of before) fs.writeFileSync(file, bytes)
+  }
+
+  fs.writeFileSync(APP, bumpAppJson(before.get(APP).toString('utf8'), plan))
+  fs.writeFileSync(CHANGELOG, insertChangelog(before.get(CHANGELOG).toString('utf8'), plan.name))
 
   const wrote = spawnSync(process.execPath, [path.join(__dirname, 'release-notes.cjs'), '--write'], {
     stdio: 'inherit'
   })
   if (wrote.status !== 0) {
-    // A half-bumped tree is worse than none: put the two files back.
-    fs.writeFileSync(APP, appBefore)
-    fs.writeFileSync(CHANGELOG, logBefore)
-    console.error('The documentation check failed, so app.json and CHANGELOG.md were restored')
+    restore()
+    console.error('A step failed, so every file it writes was put back')
     process.exit(wrote.status || 1)
   }
 
@@ -100,7 +145,7 @@ function main() {
   console.log('Fill in the CHANGELOG.md entry, then commit: the merge publishes ' + plan.name + '.')
 }
 
-module.exports = { parseVersion, compareVersions, planBump, bumpAppJson, insertChangelog }
+module.exports = { parseVersion, compareVersions, planBump, bumpAppJson, insertChangelog, checkCode }
 
 if (require.main === module) {
   try {
