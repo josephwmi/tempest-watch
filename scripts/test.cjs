@@ -1531,7 +1531,7 @@ test('release: preparing a version bumps the code and opens the changelog entry'
   assert.equal(p.parseVersion('2.8'), null)
   assert.equal(p.compareVersions('2.8.0', '2.7.9'), 1)
   assert.equal(p.compareVersions('2.8.0', '2.10.0'), -1)
-  assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0'), { name: '2.8.0', code: 18 })
+  assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0'), { name: '2.8.0', code: 20800 })
   assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.7.0').error, '2.7.0 is not newer than 2.7.0')
   assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.8').error, 'version must be three numbers, like 1.2.3; got 2.8')
   assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 25), { name: '2.8.0', code: 25 })
@@ -1607,6 +1607,187 @@ test('release: a skipped version-code check says why', () => {
   assert.match(skipNote('unreadable'), /skipped the version-code check, gh could not read the last release/)
   assert.equal(skipNote(''), '', 'a check that ran is not announced')
   assert.equal(typeof previousReleaseLookup, 'function')
+})
+
+test('release: the baseline is the highest published code, not the newest release', () => {
+  const { highestCode, planRelease } = require('./release-tag.cjs')
+  assert.deepEqual(
+    highestCode([
+      { tag: 'v2.9.1', code: 20 },
+      { tag: 'v2.9.0', code: 19 },
+      { tag: 'v2.8.1', code: 18 }
+    ]),
+    { tag: 'v2.9.1', code: 20 }
+  )
+  assert.equal(highestCode([{ tag: 'v2.9.0' }, { tag: '', code: 4 }, null]), null)
+  // A hotfix published after a bigger version still carries the highest code:
+  // a run whose code only clears the newest-created release must be refused.
+  const push = { event: 'push', refType: 'branch', refName: 'main', version: '2.9.2', code: 19 }
+  assert.equal(
+    planRelease(push, () => false, { tag: 'v2.9.1', code: 20 }).error,
+    'version code 19 is not newer than 20 in v2.9.1: bump app.version.code'
+  )
+})
+
+test('release: a baseline that cannot be read refuses the publish', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const push = { event: 'push', refType: 'branch', refName: 'main', version: '2.10.0', code: 21 }
+  assert.equal(
+    planRelease(push, () => false, () => ({ previous: null, skipped: 'not authenticated' })).error,
+    'cannot read the last published release (not authenticated): refusing to publish without the version-code check'
+  )
+  // A first release has a readable, empty baseline: not a failure.
+  assert.deepEqual(planRelease(push, () => false, () => ({ previous: null, skipped: '' })), {
+    tag: 'v2.10.0',
+    exists: false,
+    replace: false
+  })
+})
+
+test('release: the local tags are a baseline when gh cannot be read', () => {
+  const { previousFromTags } = require('./release-tag.cjs')
+  const { spawnSync } = require('child_process')
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tempest-tags-'))
+  const git = (...args) => {
+    const run = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t'].concat(args), {
+      cwd: dir,
+      encoding: 'utf8'
+    })
+    assert.equal(run.status, 0, 'git ' + args.join(' ') + ': ' + run.stderr)
+    return run.stdout
+  }
+  const ship = (name, code) => {
+    fs.writeFileSync(path.join(dir, 'app.json'), JSON.stringify({ app: { version: { name: name, code: code } } }))
+    git('add', 'app.json')
+    git('commit', '-qm', name)
+    git('tag', 'v' + name)
+  }
+  git('init', '-q', '.')
+  ship('2.8.0', 18)
+  ship('2.9.0', 19)
+  // A hotfix published later carries a lower code: the highest still wins.
+  ship('2.7.5', 15)
+  assert.deepEqual(previousFromTags(dir), { tag: 'v2.9.0', code: 19 })
+  fs.rmSync(dir, { recursive: true, force: true })
+})
+
+test('release: preparing refuses a stale tree and a dirty tree, and says what it compared', () => {
+  const p = require('./prepare-release.cjs')
+  const current = { name: '2.9.0', code: 19 }
+  const previous = { tag: 'v2.9.0', code: 19 }
+
+  // A comparison that really ran carries no note.
+  const ok = p.planPreparation(current, '2.9.1', { previous: previous, skipped: '', ghProblem: '', dirty: '' })
+  assert.deepEqual(ok.plan, { name: '2.9.1', code: 20901 })
+  assert.deepEqual(ok.notes, [])
+
+  // A check that could not run is reported, and the bump still goes ahead.
+  const skipped = p.planPreparation(current, '2.9.1', {
+    previous: null,
+    skipped: 'not authenticated',
+    ghProblem: 'not authenticated',
+    dirty: ''
+  })
+  assert.equal(skipped.notes[0], 'note: skipped the version-code check, gh is not authenticated: run gh auth login.')
+  assert.deepEqual(skipped.plan, { name: '2.9.1', code: 20901 })
+
+  // Only the local tags were readable: said so, and still compared.
+  const local = p.planPreparation(current, '2.9.1', {
+    previous: previous,
+    skipped: '',
+    ghProblem: 'not installed',
+    dirty: ''
+  })
+  assert.equal(local.notes[0], 'note: compared with the local tag v2.9.0 because gh is not installed.')
+
+  // Behind the published release: refused before anything is written.
+  assert.match(
+    p.planPreparation({ name: '2.8.0', code: 19 }, '2.8.1', {
+      previous: previous,
+      skipped: '',
+      ghProblem: '',
+      dirty: ''
+    }).error,
+    /this tree is 2\.8\.0 but the last published release is v2\.9\.0/
+  )
+  // Uncommitted work: refused, unless it was asked for.
+  assert.match(
+    p.planPreparation(current, '2.9.1', { previous: previous, skipped: '', ghProblem: '', dirty: ' M app.json' }).error,
+    /uncommitted change/
+  )
+  assert.equal(
+    p.planPreparation(current, '2.9.1', {
+      previous: previous,
+      skipped: '',
+      ghProblem: '',
+      dirty: ' M app.json',
+      allowDirty: true
+    }).error,
+    undefined
+  )
+})
+
+test('release: prepare understands its flags', () => {
+  const { parseArgs } = require('./prepare-release.cjs')
+  assert.deepEqual(parseArgs(['2.9.1']), {
+    version: '2.9.1',
+    code: undefined,
+    dryRun: false,
+    allowDirty: false,
+    allowStale: false,
+    error: ''
+  })
+  const all = parseArgs(['--dry-run', '2.9.1', '--code', '25', '--allow-dirty', '--allow-stale'])
+  assert.equal(all.version, '2.9.1')
+  assert.equal(all.code, 25)
+  assert.equal(all.dryRun, true)
+  assert.equal(all.allowDirty, true)
+  assert.equal(all.allowStale, true)
+  assert.match(parseArgs(['--nope']).error, /unknown option/)
+})
+
+test('release: the version code comes from the version', () => {
+  const p = require('./prepare-release.cjs')
+  assert.equal(p.codeForVersion('2.9.0'), 20900)
+  assert.equal(p.codeForVersion('2.9.1'), 20901)
+  assert.equal(p.codeForVersion('3.0.0'), 30000)
+  assert.ok(isNaN(p.codeForVersion('2.100.0')), 'a minor above 99 cannot be encoded')
+  assert.ok(isNaN(p.codeForVersion('2.9.100')), 'a patch above 99 cannot be encoded')
+  // Derived, so a newer version always clears the published code.
+  assert.deepEqual(p.planBump({ name: '2.9.0', code: 19 }, '2.9.1'), { name: '2.9.1', code: 20901 })
+  assert.deepEqual(p.planBump({ name: '2.9.0', code: 20900 }, '2.10.0'), { name: '2.10.0', code: 21000 })
+  // --code still overrides it for a reseed above the published one.
+  assert.deepEqual(p.planBump({ name: '2.9.0', code: 19 }, '2.9.1', 25), { name: '2.9.1', code: 25 })
+})
+
+test('links: every URL names the documents that carry it', () => {
+  const links = require('./check-links.cjs')
+  const sources = links.documentedSources()
+  assert.ok(sources.length > 0, 'the docs carry repository links')
+  const download = sources.filter((entry) => entry.url.indexOf('/releases/download/') !== -1)[0]
+  assert.ok(download, 'a download URL is found in the docs')
+  assert.ok(download.docs.indexOf('docs/INSTALL.md') !== -1, 'the guide carrying it is named')
+  assert.ok(download.docs.every((doc) => doc.charAt(0) !== '/'), 'paths are repository-relative')
+  assert.ok(download.docs.every((doc) => links.DOCS.indexOf(doc) !== -1), 'only checked documents are named')
+})
+
+test('doctor: gh auth status and version comparisons', () => {
+  const doctor = require('./release-doctor.cjs')
+  const sample = [
+    'github.com',
+    '  ✓ Logged in to github.com account josephwmi (hosts.yml)',
+    "  - Token scopes: 'gist', 'repo', 'workflow'",
+    "  ! Missing required token scopes: 'read:org'"
+  ].join('\n')
+  const state = doctor.parseAuthStatus(sample)
+  assert.equal(state.loggedIn, true)
+  assert.equal(state.account, 'josephwmi')
+  assert.deepEqual(state.scopes, ['gist', 'repo', 'workflow'])
+  assert.deepEqual(state.missingScopes, ['read:org'])
+  assert.equal(doctor.parseAuthStatus('You are not logged into any GitHub hosts').loggedIn, false)
+  assert.equal(doctor.versionAtLeast('2.106.0', doctor.MIN_GH), true)
+  assert.equal(doctor.versionAtLeast('2.39.9', doctor.MIN_GH), false)
+  assert.equal(doctor.versionAtLeast('2.40', '2.40.0'), true)
 })
 
 test('failure report: one issue per workflow title', () => {

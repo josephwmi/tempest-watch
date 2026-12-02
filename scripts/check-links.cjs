@@ -49,6 +49,27 @@ function documentedUrls() {
   return urls
 }
 
+// Every repository-owned URL with the documents that carry it, in the order the
+// documents are read. One URL can appear in several guides, and a failing link
+// that names its documents says which page has to change.
+function documentedSources() {
+  const sources = []
+  const byUrl = new Map()
+  DOCS.forEach((rel) => {
+    const file = path.join(ROOT, rel)
+    if (!fs.existsSync(file)) return
+    extractUrls(fs.readFileSync(file, 'utf8')).forEach((url) => {
+      if (!byUrl.has(url)) {
+        const entry = { url: url, docs: [] }
+        byUrl.set(url, entry)
+        sources.push(entry)
+      }
+      byUrl.get(url).docs.push(rel)
+    })
+  })
+  return sources
+}
+
 function currentVersion() {
   return JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8')).app.version.name
 }
@@ -71,10 +92,13 @@ async function statusOf(url) {
 
 async function main() {
   const version = currentVersion()
-  const urls = releaseUrls(version).concat(documentedUrls())
+  const entries = releaseUrls(version)
+    .map((url) => ({ url: url, docs: ['app.json'] }))
+    .concat(documentedSources())
   let failed = 0
 
-  for (const url of urls) {
+  for (const entry of entries) {
+    const url = entry.url
     let status = 0
     try {
       status = await statusOf(url)
@@ -83,17 +107,17 @@ async function main() {
     }
     const ok = status >= 200 && status < 400
     if (!ok) failed++
-    console.log((ok ? 'ok   ' : 'FAIL ') + String(status).padEnd(4) + url)
+    console.log((ok ? 'ok   ' : 'FAIL ') + String(status).padEnd(4) + url + '  <- ' + entry.docs.join(', '))
   }
 
   if (failed) {
-    console.log('\n' + failed + ' of ' + urls.length + ' links did not resolve')
+    console.log('\n' + failed + ' of ' + entries.length + ' links did not resolve')
     process.exit(1)
   }
-  console.log('\nall ' + urls.length + ' repository links resolve')
+  console.log('\nall ' + entries.length + ' repository links resolve')
 }
 
-module.exports = { extractUrls, isRepoUrl, releaseUrls, ASSET_NAME, DOCS }
+module.exports = { extractUrls, isRepoUrl, documentedSources, releaseUrls, ASSET_NAME, DOCS }
 
 if (require.main === module) {
   main().catch((e) => {

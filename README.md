@@ -217,7 +217,9 @@ Current version: **2.9.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, run `npm run release:prepare <next-version>`: it bumps
-`app.version.name` and `.code`, inserts the changelog heading, and runs
+`app.version.name` and `.code` (the code is derived from the version, major ×
+10000 + minor × 100 + patch, so a newer version always carries a higher code),
+inserts the changelog heading, and runs
 `node scripts/release-notes.cjs --write` (which regenerates the preview page). That script reads `app.json` rather
 than trusting these words: it updates this README, both install guides and
 `package.json`, and `npm run check` (run by CI) fails if any of them, or the
@@ -232,6 +234,15 @@ grouped PR that moves several packages at once, waits for a person.
 `npm test` also covers the release workflow's own rules (`scripts/release-tag.cjs`)
 and the API payloads the mapper reads (`scripts/fixtures/`), and a weekly
 **Links** run checks that the release downloads and tag links still resolve.
+
+Before bumping, `npm run release:doctor` asks the same questions and writes
+nothing: is `gh` installed and logged in, is this checkout the published one, is
+anything uncommitted, and do the docs still agree with `app.json`. `gh` must be
+2.40 or newer and logged in with `gh auth login`; without it the bump still runs
+but says the version-code check was skipped, and the Release workflow refuses to
+publish rather than guess. A `gh` installed by hand from the release archive does
+not update itself: unpack the newer archive and compare it with the published
+`checksums.txt` before replacing the old binary.
 
 ### Cutting a release
 

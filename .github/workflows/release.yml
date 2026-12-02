@@ -188,6 +188,13 @@ jobs:
             exit 1
           fi
 
+      # The release just published every version-bearing URL in the docs. Check
+      # them while a failure still points at the release that introduced it,
+      # instead of waiting for the weekly Links run to notice.
+      - name: The links this release published resolve
+        if: steps.version.outputs.exists != 'true' && inputs.dry_run != true
+        run: node scripts/check-links.cjs
+
       # A failed release is silent otherwise. One issue, commented on by every
       # later failure, keeps the history in one place.
       - name: Report the failure on an issue
