@@ -62,10 +62,11 @@ function removeStore(key) {
   }
 }
 
+// WeatherFlow documents the personal token as a query parameter only (OpenAPI:
+// apiKey, in: query; every example uses ?token=), and a Bearer header is not
+// documented. Keep the query form: a guess here would 401 every fetch.
 function buildObservationUrl(cfg) {
   const id = encodeURIComponent(extractStationId(cfg.stationId))
-  // WeatherFlow requires a token on every request; it accepts ?token=... or a
-  // Bearer header. Use the query form because it is what their own examples show.
   return API_HOST + id + '?token=' + encodeURIComponent(cfg.token)
 }
 
@@ -93,7 +94,13 @@ function readResponse(response, cfg) {
     return { ok: false, error: ERR.BAD_STATION, message: 'Station ' + cfg.stationId + ' not found' }
   }
   if (status && status >= 400) {
-    return { ok: false, error: ERR.HTTP, message: 'Tempest returned HTTP ' + status }
+    // A server error is worth one more try; a 4xx is not.
+    return {
+      ok: false,
+      error: ERR.HTTP,
+      message: 'Tempest returned HTTP ' + status,
+      retryable: status >= 500
+    }
   }
   const apiStatus = body && body.status && body.status.status_code
   if (apiStatus && apiStatus !== 0) {
@@ -116,14 +123,18 @@ function failedRequest(error) {
   if (/timeout|timed out/i.test(msg)) {
     return { ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' }
   }
-  return { ok: false, error: ERR.NETWORK, message: 'No connection to Tempest' }
+  return { ok: false, error: ERR.NETWORK, message: 'No connection to Tempest', retryable: true }
 }
 
 // Zepp's fetch understands url, method, headers and body only: its own `timeout`
 // option is ignored, so the deadline is enforced here or the watch waits for ever.
 const REQUEST_TIMEOUT_MS = 12000
+// A retry only happens while there is time left for it: a timeout has already
+// spent the deadline, so it is final.
+const RETRY_DELAY_MS = 300
+const RETRY_MIN_BUDGET_MS = 1000
 
-function requestJson(url, cfg) {
+function attempt(url, cfg, deadlineMs) {
   return new Promise(function (resolve) {
     let settled = false
     let timer = null
@@ -133,10 +144,11 @@ function requestJson(url, cfg) {
       if (timer && typeof clearTimeout === 'function') clearTimeout(timer)
       resolve(result)
     }
+    const budget = Math.max(1, deadlineMs - Date.now())
     if (typeof setTimeout === 'function') {
       timer = setTimeout(function () {
         finish({ ok: false, error: ERR.TIMEOUT, message: 'Tempest did not answer in time' })
-      }, REQUEST_TIMEOUT_MS)
+      }, budget)
     }
     fetch({
       url: url,
@@ -149,6 +161,23 @@ function requestJson(url, cfg) {
       .catch(function (error) {
         finish(failedRequest(error))
       })
+  })
+}
+
+// One dropped packet or one 502 should not leave the watch on "Stale" for the
+// next fifteen minutes, so a retryable failure is tried once more inside the
+// same twelve-second deadline. Auth, not-found and bad payloads never retry.
+function requestJson(url, cfg) {
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS
+  return attempt(url, cfg, deadline).then(function (first) {
+    if (first.ok || !first.retryable) return first
+    const left = deadline - Date.now()
+    if (left < RETRY_MIN_BUDGET_MS) return first
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        resolve(attempt(url, cfg, deadline))
+      }, Math.min(RETRY_DELAY_MS, left))
+    })
   })
 }
 

@@ -253,6 +253,8 @@ const EN = {
   comfortMild: 'Mild',
   stationFallback: 'Station',
   lastRefreshFailed: 'Last refresh failed',
+  sunset: 'Sunset',
+  daylight: 'Daylight',
   timeoutHelp: "Tempest did not answer in time.\nThe phone's connection is slow."
 }
 
@@ -265,9 +267,9 @@ async function pageContext() {
   return { fmt, content }
 }
 
-test('pages: six pages, every widget on exactly one page', async () => {
+test('pages: seven pages, every widget on exactly one page', async () => {
   const { content } = await pageContext()
-  assert.equal(content.PAGES, 6)
+  assert.equal(content.PAGES, 7)
   const seen = []
   for (let i = 0; i < content.PAGES; i++) {
     const widgets = content.pageWidgets(i)
@@ -752,7 +754,7 @@ test('watch page: a failed refresh keeps the reading and marks it stale', async 
     assert.equal(w.note.props['P:TEXT'], EN.lastRefreshFailed)
     assert.equal(page.state.dots[0].props['P:VISIBLE'], true, 'paging still works')
 
-    page.showPage(5)
+    page.showPage(6)
     assert.equal(w.note.props['P:VISIBLE'], false, 'the support page stays clean')
     page.showPage(0)
 
@@ -866,6 +868,7 @@ test('side service: fetches, maps and caches', async () => {
   })
   globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
   const data = await ask('GET_WEATHER', { force: true })
+  // Tempest documents the token as a query parameter: no auth header is assumed.
   assert.equal(calledUrl, 'https://swd.weatherflow.com/swd/rest/observations/station/12345?token=abc')
   assert.equal(data.ok, true)
   assert.equal(data.temp, 28)
@@ -1120,7 +1123,7 @@ test('settings page: the parked-check poller stops and its timer is released', (
 
 test('support screen: the exact donation text with a literal $JosephWMI', () => {
   const po = fs.readFileSync(path.join(ROOT, 'page/i18n/en-US.po'), 'utf8')
-  const m = po.match(/msgid "supportText"\nmsgstr "(.*)"/)
+  const m = po.match(/msgid "supportText"\r?\nmsgstr "(.*)"/)
   assert.ok(m, 'supportText is a plain msgstr (no interpolation)')
   assert.equal(m[1], 'Thanks for downloading this app! To donate: CashApp: $JosephWMI')
   const page = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
@@ -1199,8 +1202,8 @@ test('layout: every widget fits on every supported screen', async () => {
     assert.ok(L.supBody.y + L.supBody.h <= prev.y, `support text runs into the buttons on ${s.name}`)
     assert.ok(L.dots.y + L.dots.size <= L.note.y, `the note overlaps the page dots on ${s.name}`)
     assert.ok(L.note.font >= 12, `the note is too small to read on ${s.name}`)
-    for (let i = 0; i < 6; i++) {
-      const d = { x: dotX(L, i, 6), y: L.dots.y, w: L.dots.size, h: L.dots.size }
+    for (let i = 0; i < 7; i++) {
+      const d = { x: dotX(L, i, 7), y: L.dots.y, w: L.dots.size, h: L.dots.size }
       assert.ok(insideScreen(d, s), `dot ${i} off screen on ${s.name}`)
       if (s.round) assert.ok(insideCircle(d, s), `dot ${i} outside the round face on ${s.name}`)
     }
@@ -1346,15 +1349,15 @@ test('release: a pushed tag must match app.json', () => {
 test('release: a main push takes the tag from app.json and skips an existing release', () => {
   const { planRelease } = require('./release-tag.cjs')
   const push = { event: 'push', refType: 'branch', refName: 'main', version: '2.6.0' }
-  assert.deepEqual(planRelease(push, () => false), { tag: 'v2.6.0', exists: false })
+  assert.deepEqual(planRelease(push, () => false), { tag: 'v2.6.0', exists: false, replace: false })
   // Most pushes to main are not a version bump: skip, never fail.
-  assert.deepEqual(planRelease(push, () => true), { tag: 'v2.6.0', exists: true })
+  assert.deepEqual(planRelease(push, () => true), { tag: 'v2.6.0', exists: true, replace: false })
 })
 
 test('release: a pushed tag publishes once, and a second time is a mistake', () => {
   const { planRelease } = require('./release-tag.cjs')
   const tag = { event: 'push', refType: 'tag', refName: 'v2.6.0', version: '2.6.0' }
-  assert.deepEqual(planRelease(tag, () => false), { tag: 'v2.6.0', exists: false })
+  assert.deepEqual(planRelease(tag, () => false), { tag: 'v2.6.0', exists: false, replace: false })
   assert.deepEqual(planRelease(tag, () => true), { error: 'release v2.6.0 already exists', tag: 'v2.6.0' })
 })
 
@@ -1374,9 +1377,10 @@ test('release: the version code must move forward, or the store ignores the upda
   // One above it publishes, and a first ever release has nothing to compare with.
   assert.deepEqual(planRelease(push, () => false, () => ({ tag: 'v2.6.0', code: 15 })), {
     tag: 'v2.7.0',
-    exists: false
+    exists: false,
+    replace: false
   })
-  assert.deepEqual(planRelease(push, () => false, null), { tag: 'v2.7.0', exists: false })
+  assert.deepEqual(planRelease(push, () => false, null), { tag: 'v2.7.0', exists: false, replace: false })
 
   // A skipped push never asks what the last release was.
   let askedPrevious = false
@@ -1384,7 +1388,7 @@ test('release: the version code must move forward, or the store ignores the upda
     askedPrevious = true
     return { tag: 'v2.6.0', code: 16 }
   })
-  assert.deepEqual(skipped, { tag: 'v2.7.0', exists: true })
+  assert.deepEqual(skipped, { tag: 'v2.7.0', exists: true, replace: false })
   assert.equal(askedPrevious, false, 'a skipped run must not spend a gh call on it')
 })
 
@@ -1409,10 +1413,93 @@ test('links: only this repository is checked, duplicates dropped', () => {
   ])
 })
 
+test('release: a republish replaces the asset, a dry run publishes nothing', () => {
+  const { planRelease } = require('./release-tag.cjs')
+  const tag = {
+    event: 'workflow_dispatch',
+    refType: 'tag',
+    refName: 'v2.7.0',
+    version: '2.7.0',
+    code: 17,
+    replace: true
+  }
+  // The release exists, replacing is allowed, and the code check is skipped:
+  // a replacement is the same version re-cut, not a bump.
+  let askedPrevious = false
+  assert.deepEqual(
+    planRelease(tag, () => true, () => {
+      askedPrevious = true
+      return { tag: 'v2.7.0', code: 17 }
+    }),
+    { tag: 'v2.7.0', exists: false, replace: true }
+  )
+  assert.equal(askedPrevious, false, 'a replacement does not compare codes')
+
+  // Without the input the same run is a mistake, not a replacement.
+  assert.equal(
+    planRelease(Object.assign({}, tag, { replace: false }), () => true).error,
+    'release v2.7.0 already exists'
+  )
+
+  // A dry run builds and uploads an artifact: it neither skips nor publishes.
+  assert.deepEqual(
+    planRelease(Object.assign({}, tag, { replace: false, dryRun: true }), () => true),
+    { tag: 'v2.7.0', exists: false, replace: false, dryRun: true }
+  )
+
+  // Asking to replace a version that was never published is just a publish.
+  assert.deepEqual(planRelease(tag, () => false, null), { tag: 'v2.7.0', exists: false, replace: false })
+})
+
+test('release notes: the changelog entry becomes the release body', () => {
+  const { notesSection } = require('./release-notes.cjs')
+  const log = '# Changelog\n\nWords.\n\n## 2.8.0\n\n- one\n- two\n\n## 2.7.0\n\n- old\n'
+  assert.equal(notesSection(log, '2.8.0'), '- one\n- two')
+  assert.equal(notesSection(log, '9.9.9'), '')
+})
+
+test('release: preparing a version bumps the code and opens the changelog entry', () => {
+  const p = require('./prepare-release.cjs')
+  assert.deepEqual(p.parseVersion('2.8.0'), [2, 8, 0])
+  assert.equal(p.parseVersion('2.8'), null)
+  assert.equal(p.compareVersions('2.8.0', '2.7.9'), 1)
+  assert.equal(p.compareVersions('2.8.0', '2.10.0'), -1)
+  assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0'), { name: '2.8.0', code: 18 })
+  assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.7.0').error, '2.7.0 is not newer than 2.7.0')
+  assert.equal(p.planBump({ name: '2.7.0', code: 17 }, '2.8').error, 'version must look like 2.8.0, got 2.8')
+  assert.deepEqual(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 25), { name: '2.8.0', code: 25 })
+  assert.match(p.planBump({ name: '2.7.0', code: 17 }, '2.8.0', 17).error, /above 17/)
+
+  const src = '{\n  "app": {\n    "version": {\n      "code": 17,\n      "name": "2.7.0"\n    }\n  }\n}\n'
+  const bumped = p.bumpAppJson(src, { name: '2.8.0', code: 18 })
+  assert.match(bumped, /"code": 18/)
+  assert.match(bumped, /"name": "2.8.0"/)
+  assert.match(bumped, /"app": \{/, 'the rest of the file is untouched')
+
+  const log = '# Changelog\n\nWords.\n\n## 2.7.0\n\n- old\n'
+  const next = p.insertChangelog(log, '2.8.0')
+  assert.match(next, /## 2\.8\.0\n\n- \n\n## 2\.7\.0/)
+  assert.equal(p.insertChangelog(next, '2.8.0'), next, 'inserting twice is a no-op')
+
+  // A Windows checkout is CRLF and stays CRLF: no mixed file.
+  const crlf = '# Changelog\r\n\r\n## 2.7.0\r\n\r\n- old\r\n'
+  const crlfNext = p.insertChangelog(crlf, '2.8.0')
+  assert.ok(crlfNext.indexOf('## 2.8.0\r\n\r\n- \r\n\r\n## 2.7.0') !== -1)
+  assert.ok(!/[^\r]\n/.test(crlfNext), 'no bare LF was introduced')
+})
+
+test('failure report: one issue per workflow title', () => {
+  const { findIssue } = require('./report-failure.cjs')
+  const issues = [{ number: 3, title: 'Release links broken' }, { number: 4, title: 'Release workflow failed' }]
+  assert.deepEqual(findIssue(issues, 'Release workflow failed'), { number: 4, title: 'Release workflow failed' })
+  assert.equal(findIssue(issues, 'Something else'), null)
+  assert.equal(findIssue(null, 'x'), null)
+})
+
 test('release: a manual run takes the tag from app.json', () => {
   const { planRelease } = require('./release-tag.cjs')
   const dispatch = { event: 'workflow_dispatch', refType: 'branch', refName: 'main', version: '2.6.0' }
-  assert.deepEqual(planRelease(dispatch, () => false), { tag: 'v2.6.0', exists: false })
+  assert.deepEqual(planRelease(dispatch, () => false), { tag: 'v2.6.0', exists: false, replace: false })
 })
 
 test('CHANGELOG: the newest entry is the version being released', () => {
@@ -1449,6 +1536,174 @@ test('package.json: no dead KiezelPay script left', () => {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8')
     assert.ok(!/kpay|KiezelPay/i.test(src), f + ' still mentions KiezelPay')
   }
+})
+
+// --- new in 2.8.0 --------------------------------------------------------
+
+test('arrows: a reading kept from another session is not a trend', async () => {
+  const lr = await loadTree('utils/lastreading.js', ['utils'])
+  const { TREND_MAX_GAP_S } = await loadTree('utils/constants.js', ['utils'])
+  const prev = lr.snapshotOf({
+    wind: 10, windUnit: 'km/h', pressure: 1010, pressureUnit: 'hPa',
+    units: 'metric', stationId: '1', updatedAt: 1000
+  })
+  const next = {
+    wind: 14, windUnit: 'km/h', pressure: 1010.2, pressureUnit: 'hPa',
+    units: 'metric', stationId: '1', updatedAt: 1000 + TREND_MAX_GAP_S
+  }
+  assert.deepEqual(lr.trendsBetween(prev, next), { wind: 'rising', pressure: 'steady' })
+  // The card's snapshot can be a day old: comparing against it would draw an
+  // arrow for a day's change and call it the last refresh's.
+  assert.deepEqual(lr.trendsBetween(prev, Object.assign({}, next, { updatedAt: 1000 + TREND_MAX_GAP_S + 1 })), {})
+  // The page's own clock covers a view with no timestamp of its own.
+  assert.deepEqual(
+    lr.trendsBetween(prev, Object.assign({}, next, { updatedAt: 0 }), (1000 + 120) * 1000),
+    { wind: 'rising', pressure: 'steady' }
+  )
+  assert.deepEqual(lr.trendsBetween(prev, Object.assign({}, next, { updatedAt: 0 }), (1000 + 3600) * 1000), {})
+})
+
+test('shortcut card: a snapshot from another version is not drawn', async () => {
+  const lr = await loadTree('utils/lastreading.js', ['utils'])
+  const snap = lr.snapshotOf({ temp: 20, tempUnit: '\u00b0C', updatedAt: 1000 })
+  assert.equal(snap.v, lr.SNAPSHOT_VERSION)
+  assert.equal(lr.readingLines(snap, 1000).big, '20\u00b0C')
+  const old = Object.assign({}, snap, { v: lr.SNAPSHOT_VERSION - 1 })
+  assert.deepEqual(lr.readingLines(old, 1000), { big: '--', small: '', stale: false })
+  assert.deepEqual(lr.trendsBetween(old, { wind: 1, windUnit: 'km/h' }, 1000), {})
+})
+
+test('page 5: sunrise, sunset and the day length in station time', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const forecast = {
+    units: 'imperial',
+    tempUnit: '\u00b0F',
+    days: [
+      { start: 1654700000, high: 25, low: 15, precip: 0, conditions: 'Clear', sunrise: 1654700000 + 6 * 3600 + 12 * 60, sunset: 1654700000 + 19 * 3600 + 5 * 60 },
+      { start: 1654786400, high: 22, low: 12, precip: 0, conditions: 'Clear', sunrise: 1654786400 + 6 * 3600 + 13 * 60, sunset: 1654786400 + 19 * 3600 + 4 * 60 }
+    ]
+  }
+  const d = content.describePage(content.PAGE.SUNTIMES, vm, { t, nowMs: NOW, forecast })
+  assert.equal(d.big, '06:12')
+  assert.equal(d.mid, 'Sunset 19:05')
+  assert.equal(d.small, 'Daylight 12h 53m')
+
+  const none = content.describePage(content.PAGE.SUNTIMES, vm, { t, nowMs: NOW })
+  assert.equal(none.big, '--')
+  assert.equal(none.mid, 'No forecast yet.')
+  assert.equal(none.small, 'Tap refresh to fetch.')
+})
+
+test('sunrise and sunset: the day start anchors the station clock', async () => {
+  const { content } = await pageContext()
+  // Local midnight is the anchor, so the watch's own timezone does not matter.
+  assert.equal(content.stationClock(1654700000 + 5 * 3600 + 59 * 60, 1654700000), '05:59')
+  assert.equal(content.stationClock(1654700000 + 23 * 3600 + 1 * 60, 1654700000), '23:01')
+  assert.equal(content.stationClock(0, 1654700000), '')
+  assert.equal(content.dayLengthText({ sunrise: 100, sunset: 100 + 9 * 3600 + 22 * 60 }), '9h 22m')
+  assert.equal(content.dayLengthText({ sunrise: 100, sunset: 50 }), '')
+})
+
+test('side service: one retryable failure is retried once', async () => {
+  let calls = 0
+  await loadSideService(async () => {
+    calls++
+    if (calls === 1) throw new Error('ECONNRESET')
+    return { status: 200, body: JSON.stringify(SAMPLE) }
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  const data = await ask('GET_WEATHER', { force: true })
+  assert.equal(calls, 2, 'a dropped connection is tried again')
+  assert.equal(data.ok, true)
+})
+
+test('side service: a 503 is retried, a 401 is not', async () => {
+  let calls = 0
+  await loadSideService(async () => {
+    calls++
+    return calls === 1 ? { status: 503, body: '{}' } : { status: 200, body: JSON.stringify(SAMPLE) }
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  assert.equal((await ask('GET_WEATHER', { force: true })).ok, true)
+  assert.equal(calls, 2)
+
+  calls = 0
+  await loadSideService(async () => {
+    calls++
+    return { status: 401, body: '{}' }
+  })
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'bad' }))
+  assert.equal((await ask('GET_WEATHER', { force: true })).error, 'AUTH')
+  assert.equal(calls, 1, 'a rejected token is not retried')
+})
+
+test('package: the verifier rejects a package that drifts from app.json', () => {
+  const v = require('./verify-build.cjs')
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  const expected = v.expectedFrom(app)
+  const good = {
+    configVersion: 'v3',
+    zpks: [
+      { name: 'a1.zpk', version: app.app.version, platforms: [{ screenType: 'round' }] },
+      { name: 'b2.zpk', version: app.app.version, platforms: [{ screenType: 'square' }] }
+    ]
+  }
+  assert.deepEqual(v.checkManifest(good, expected), [])
+
+  const stale = JSON.parse(JSON.stringify(good))
+  stale.zpks[0].version = { name: '0.0.1', code: 1 }
+  assert.ok(v.checkManifest(stale, expected).some((p) => p.indexOf('version') !== -1))
+
+  const noSquare = JSON.parse(JSON.stringify(good))
+  noSquare.zpks.pop()
+  assert.ok(v.checkManifest(noSquare, expected).some((p) => p.indexOf('square') !== -1))
+
+  const inner = { app: app.app, permissions: app.permissions, module: app.targets.default.module }
+  assert.deepEqual(v.checkInnerApp(inner, expected), [])
+  const noStorage = JSON.parse(JSON.stringify(inner))
+  noStorage.permissions = ['data:os.device.info']
+  assert.ok(v.checkInnerApp(noStorage, expected).some((p) => p.indexOf('device:os.local_storage') !== -1))
+  const noCard = JSON.parse(JSON.stringify(inner))
+  delete noCard.module['app-widget']
+  assert.ok(v.checkInnerApp(noCard, expected).some((p) => p.indexOf('shortcut card') !== -1))
+})
+
+test('preview: the generated screens show words, not translation keys', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'docs/app-preview.html'), 'utf8')
+  // A .po read that silently finds no strings makes every label fall back to its
+  // key, and the page still looks plausible: the sample screens catch that.
+  assert.ok(!/conditionDaylight|conditionNight|noForecast|>sunset<|>daylight<|>feels(?=[ <])/.test(html))
+  assert.ok(html.indexOf('Sunset 16:00') !== -1, 'the sunrise screen has its translated labels')
+  assert.ok(html.indexOf('Daylight 9h 00m') !== -1)
+})
+
+test('i18n: every string the app asks for is translated, and none are dead', async () => {
+  const i18n = require('./check-i18n.cjs')
+  assert.deepEqual(i18n.poKeys('msgid "a"\nmsgstr "A"\n\nmsgid ""\nmsgstr ""\nmsgid "b"\nmsgstr "B"'), ['a', 'b'])
+  assert.deepEqual(i18n.poKeys('msgid "a"\r\nmsgstr "A"\r\n'), ['a'], 'a CRLF checkout still reads')
+  assert.deepEqual(i18n.gettextKeys("gettext('x'); gettext('x'); gettext('y')"), ['x', 'y'])
+  const report = await i18n.collect()
+  for (const r of report) {
+    assert.deepEqual(r.missing, [], r.name + ' has strings with no translation')
+    assert.deepEqual(r.unused, [], r.name + ' has strings nothing asks for')
+  }
+})
+
+test('dependabot: only a single-dependency patch or minor merges itself', () => {
+  const { planUpdate } = require('./dependabot-plan.cjs')
+  assert.deepEqual(planUpdate({ type: 'version-update:semver-patch', names: 'qrcode', title: 'Bump qrcode from 1.5.3 to 1.5.4' }), {
+    merge: true,
+    reason: 'version-update:semver-patch'
+  })
+  assert.equal(planUpdate({ type: 'version-update:semver-minor', names: 'a', title: 'Bump a from 1.0.0 to 1.1.0' }).merge, true)
+  // A major bump waits, whatever else is true.
+  assert.equal(planUpdate({ type: 'version-update:semver-major', names: 'a', title: 'Bump a from 1.0.0 to 2.0.0' }).merge, false)
+  assert.equal(planUpdate({ type: '', names: 'a', title: 'Bump a from 1.0.0 to 1.0.1' }).merge, false)
+  // Grouped PRs move several packages at once, title or list proves it.
+  assert.equal(planUpdate({ type: 'version-update:semver-patch', names: 'a,b', title: 'Bump the dev group with 2 updates' }).merge, false)
+  assert.equal(planUpdate({ type: 'version-update:semver-patch', names: 'a', title: 'Bump the dev group across 1 directory with 2 updates' }).merge, false)
+  assert.equal(planUpdate({ type: 'version-update:semver-patch', names: 'a, b', title: 'Bump dependencies' }).merge, false)
 })
 
 // --- no raw traffic dumps (they contain the access token) ----------------

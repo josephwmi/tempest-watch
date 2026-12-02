@@ -3,6 +3,11 @@ name: Release
 # Publishing never needs a token outside this workflow. A v* tag publishes that
 # version, a push to main publishes the version in app.json when it has not been
 # released yet, and a manual run does the same from main.
+#
+# Two manual options exist for the times a release goes wrong or the workflow
+# itself changes: `republish` replaces the package on an existing release (run it
+# from the tag), and `dry_run` builds and uploads the package as a workflow
+# artifact without publishing anything.
 on:
   push:
     tags:
@@ -10,17 +15,38 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      republish:
+        description: Replace the package on an existing release (run this from the tag)
+        type: boolean
+        default: false
+      dry_run:
+        description: Build and upload the package as an artifact, do not publish
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  # A failed release opens (or comments on) an issue: a red run is otherwise
+  # invisible until someone happens to look at the Actions tab.
+  issues: write
+  # actions/attest-build-provenance signs the package against this workflow run.
+  id-token: write
+  attestations: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    # A hung npm or gh call must not sit in the concurrency group below and
+    # queue every later publish behind it.
+    timeout-minutes: 20
     # gh creates a missing tag from the default branch, so a run without a tag
-    # (a push to main, or a manual run) may only start there. A tag push
-    # already carries its own commit.
-    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    # (a push to main, or a manual run) may only start there. A run started from
+    # a tag (how `republish` is meant to be used) already carries its own commit.
+    if: >-
+      github.event_name == 'push' ||
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/'))
     # One publish at a time. Two pushes close together would both find the
     # release missing and race to create it, leaving one run red; this queues
     # the second run so it re-checks after the first and skips. Never cancel:
@@ -29,7 +55,7 @@ jobs:
       group: release
       cancel-in-progress: false
     steps:
-      # The token is only for the final gh step: do not leave it in .git/config
+      # The token is only for the gh steps: do not leave it in .git/config
       # where npm install, the tests or the build could pick it up.
       # Actions are pinned to full commit SHAs: a retagged v4 cannot change what runs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -54,6 +80,8 @@ jobs:
         run: node scripts/release-tag.cjs
         env:
           GH_TOKEN: ${{ github.token }}
+          REPUBLISH: ${{ inputs.republish }}
+          DRY_RUN: ${{ inputs.dry_run }}
 
       - name: Unit tests
         if: steps.version.outputs.exists != 'true'
@@ -66,6 +94,13 @@ jobs:
       - name: Build the watch package
         if: steps.version.outputs.exists != 'true'
         run: npx zeus build
+
+      # The tests read the tree; this opens the .zab and checks that every
+      # device package inside it carries the version, app id, permissions and
+      # module paths app.json declares.
+      - name: Verify the built package
+        if: steps.version.outputs.exists != 'true'
+        run: node scripts/verify-build.cjs
 
       # The download links in the README and the install guides point at this
       # exact filename, not at the timestamped one zeus writes.
@@ -80,25 +115,63 @@ jobs:
           cp dist/*.zab tempest-watch-balance2.zab
           ls -l tempest-watch-balance2.zab
 
+      # Signed provenance lets anyone confirm that the file they sideloaded was
+      # built by this workflow from this commit.
+      - name: Attest where the package came from
+        if: steps.version.outputs.exists != 'true' && inputs.dry_run != true
+        uses: actions/attest-build-provenance@96b4a1ef7235a096b17240c259729fdd70c83d45 # v2
+        with:
+          subject-path: tempest-watch-balance2.zab
+
+      # The dry run exists to prove a workflow change without spending a version.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.dry_run == true
+        with:
+          name: tempest-watch-dry-run
+          path: tempest-watch-balance2.zab
+          if-no-files-found: error
+
       # gh uploads the file under its own name, which is why the step above
-      # renames it; a failing upload fails this step.
-      - name: Create the release and attach the package
-        if: steps.version.outputs.exists != 'true'
+      # renames it; a failing upload fails this step. A republish replaces the
+      # asset on the existing release instead of creating a second one.
+      - name: Create or replace the release
+        if: steps.version.outputs.exists != 'true' && inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ steps.version.outputs.tag }}"
-          if gh release view "$tag" > /dev/null 2>&1; then
-            echo "::error::release $tag already exists"
-            exit 1
+          node scripts/release-notes.cjs --notes > release-notes.md
+
+          if [ "${{ steps.version.outputs.replace }}" = "true" ]; then
+            # The package may only be built from the tag it is attached to.
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)
+            if [ "$sha" != "$GITHUB_SHA" ]; then
+              echo "::error::$tag points at $sha, not $GITHUB_SHA: run this from the tag (gh workflow run release.yml --ref $tag -f republish=true)"
+              exit 1
+            fi
+            gh release upload "$tag" tempest-watch-balance2.zab --clobber
+            gh release edit "$tag" --notes-file release-notes.md
+            echo "replaced the package on $tag"
+          else
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "::error::release $tag already exists"
+              exit 1
+            fi
+            # A tag can outlive a deleted release. gh would then attach the new
+            # release to that old commit and ignore --target, publishing a tree
+            # this run never built; refuse before creating anything.
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "::error::tag $tag exists without a release: delete the tag, or publish a new version"
+              exit 1
+            fi
+            # Without --target, gh tags the default branch's current HEAD, which a
+            # commit landing mid-run has already moved: the release would then
+            # point at a tree this run never built or tested.
+            gh release create "$tag" tempest-watch-balance2.zab \
+              --title "Tempest $tag (round and square watches)" \
+              --target "$GITHUB_SHA" \
+              --notes-file release-notes.md
           fi
-          # Without --target, gh tags the default branch's current HEAD, which a
-          # commit landing mid-run has already moved: the release would then
-          # point at a tree this run never built or tested.
-          gh release create "$tag" tempest-watch-balance2.zab \
-            --title "Tempest $tag (round and square watches)" \
-            --target "$GITHUB_SHA" \
-            --generate-notes
 
           # Publish only what was tested: the tag must resolve to the commit this
           # run checked out, and the release must carry the expected asset.
@@ -114,3 +187,17 @@ jobs:
             echo "::error::release $tag has no tempest-watch-balance2.zab (found '$asset')"
             exit 1
           fi
+
+      # A failed release is silent otherwise. One issue, commented on by every
+      # later failure, keeps the history in one place.
+      - name: Report the failure on an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILURE_TITLE: Release workflow failed
+          FAILURE_BODY: |
+            A Release run failed.
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            Ref: ${{ github.ref }}
+            Commit: ${{ github.sha }}
+        run: node scripts/report-failure.cjs

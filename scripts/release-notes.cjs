@@ -120,19 +120,50 @@ function write() {
   fs.writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n')
 }
 
+// The body of the changelog entry for a version, without its heading: the
+// release page already carries the version as its title. Used by the release
+// workflow so the page says what the changelog says instead of a generated
+// commit list.
+function notesSection(text, want) {
+  const start = text.indexOf('## ' + want)
+  if (start === -1) return ''
+  const after = text.slice(start)
+  const lineEnd = after.indexOf('\n')
+  if (lineEnd === -1) return ''
+  const body = after.slice(lineEnd + 1)
+  const next = body.indexOf('\n## ')
+  return (next === -1 ? body : body.slice(0, next)).trim()
+}
+
+if (process.argv.includes('--notes')) {
+  const body = notesSection(fs.readFileSync(changelogPath, 'utf8'), version)
+  if (!body) {
+    console.error(`CHANGELOG.md has no ${version} entry to publish`)
+    process.exit(1)
+  }
+  process.stdout.write(body + '\n')
+  process.exit(0)
+}
+
 if (process.argv.includes('--write')) {
   write()
   console.log(`version lines set to ${version}`)
 }
 
 const problems = check()
-if (problems.length) {
-  console.error('Docs are out of step with app.json (' + version + '):')
-  problems.forEach((p) => console.error('  - ' + p))
-  console.error('Run: node scripts/release-notes.cjs --write')
-  process.exit(1)
-}
+module.exports = { notesSection, check, version }
 
-console.log(`README, install guides, preview page, changelog, package.json and package-lock.json match app.json: ${version}`)
-console.log(`  release: ${releaseLink}`)
-console.log(`  package: ${assetLink}`)
+// Only the command line reports: requiring this file from the tests must not
+// print, let alone exit, when the documentation is stale.
+if (require.main === module) {
+  if (problems.length) {
+    console.error('Docs are out of step with app.json (' + version + '):')
+    problems.forEach((p) => console.error('  - ' + p))
+    console.error('Run: node scripts/release-notes.cjs --write')
+    process.exit(1)
+  }
+
+  console.log(`README, install guides, preview page, changelog, package.json and package-lock.json match app.json: ${version}`)
+  console.log(`  release: ${releaseLink}`)
+  console.log(`  package: ${assetLink}`)
+}

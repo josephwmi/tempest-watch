@@ -1,6 +1,6 @@
 {
   "name": "tempest-watch",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Tempest personal weather station for Zepp OS (Amazfit) watches",
   "main": "app.js",
   "scripts": {
@@ -8,7 +8,9 @@
     "build": "zeus build",
     "preview": "zeus preview",
     "qr": "node scripts/make-qr.cjs",
-    "check": "node scripts/release-notes.cjs && node scripts/make-preview.cjs --check"
+    "verify": "node scripts/verify-build.cjs",
+    "release:prepare": "node scripts/prepare-release.cjs",
+    "check": "node scripts/release-notes.cjs && node scripts/check-i18n.cjs && node scripts/make-preview.cjs --check"
   },
   "author": "",
   "license": "MIT",

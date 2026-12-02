@@ -1,7 +1,7 @@
 # Tempest for Zepp OS (Amazfit)
 
-[![version](https://img.shields.io/badge/version-2.7.0-0d7ea8)](#)
-[![release](https://img.shields.io/badge/release-v2.7.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
+[![version](https://img.shields.io/badge/version-2.8.0-0d7ea8)](#)
+[![release](https://img.shields.io/badge/release-v2.8.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
 [![platform](https://img.shields.io/badge/Zepp%20OS-API%203.0%2B%20round%20%26%20square-4dd0e1)](#)
 
 A watch app that shows live conditions from your own **WeatherFlow Tempest**
@@ -44,7 +44,7 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
 
 ## Screens on the watch
 
-Swipe left/right or tap `<` / `>` to page through six screens; the dots at the
+Swipe left/right or tap `<` / `>` to page through seven screens; the dots at the
 bottom show which one you are on. A right swipe on the first page closes the app,
 the way a back swipe does everywhere else in Zepp OS.
 
@@ -54,8 +54,9 @@ the way a back swipe does everywhere else in Zepp OS.
 | 2 Wind | average wind + trend arrow | direction (cardinal + degrees), gust |
 | 3 Air | humidity | dew point, pressure + trend arrow |
 | 4 Sun & rain | UV index | rain today (+ last hour), lightning count/distance or solar |
-| 5 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low |
-| 6 Support | the thank-you note | |
+| 5 Sunrise & sunset | sunrise | sunset, and how much daylight the day has |
+| 6 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low |
+| 7 Support | the thank-you note | |
 
 | Round watch | Square watch |
 |:---:|:---:|
@@ -64,16 +65,22 @@ the way a back swipe does everywhere else in Zepp OS.
 The wind and pressure lines compare the two most recent readings and add an
 arrow: `↑` rising, `↓` falling, `→` unchanged within the unit's noise (1 km/h or
 0.5 mph of wind, 0.3 hPa or 0.01 inHg of pressure). The previous reading is the
-one saved for the shortcut card, so the arrows still work across app launches;
-a units change or a different station hides them instead of drawing a direction
-from numbers that are not comparable. Pressure falls back to Tempest's own
-"Rising / Falling / Steady" word until there is a second reading to compare.
+one saved for the shortcut card, so the arrows work across app launches; a units
+change, a different station, or a previous reading more than ten minutes old
+hides them instead of drawing a direction from numbers that are not comparable.
+Pressure falls back to Tempest's own "Rising / Falling / Steady" word until
+there is a second reading to compare.
+
+The sunrise screen reads Tempest's `sunrise` and `sunset` for the day being
+shown. The times are the station's own clock, worked out from that day's local
+midnight, so a watch set to another timezone still shows the times at the
+station rather than a shifted pair.
 
 *(Page 1 with sample data, rendered at 360 x 360 from the app's own layout
 (`page/metrics.js`) by `python3 scripts/make-screenshots.py`. The watch draws the
 text in its own font.)*
 
-The six screens in `docs/app-preview.html` are written by `npm run preview`
+The seven screens in `docs/app-preview.html` are written by `npm run preview`
 (`scripts/make-preview.cjs`) from `page/content.js` and `utils/format.js`, so the
 numbers and words on that page are what the watch would show for its sample
 payload; edit the screen words there, never by hand. `npm run check` fails when
@@ -99,8 +106,8 @@ declared in `app.json`); without it the write is skipped and the card stays at
 
 The package is published as a public GitHub release, so there is nothing to host:
 
-- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.7.0>
-- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.7.0/tempest-watch-balance2.zab>
+- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.8.0>
+- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.8.0/tempest-watch-balance2.zab>
 - QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
   `docs/install-qr.png`, which is not committed because it is generated on demand.
 
@@ -138,7 +145,8 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 ```bash
 npm install
 npm test          # mapping, side service, station picker, release rules, layout on every screen size, icons
-npx zeus build    # writes dist/1138029-Tempest-2.7.0-<timestamp>.zab
+npx zeus build    # writes dist/1138029-Tempest-2.8.0-<timestamp>.zab
+npm run verify    # opens the built .zab and checks it against app.json
 ```
 
 App icon: a sun and a cloud on Tempest purple (#512B59), clipped to a circle with a
@@ -184,6 +192,10 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 - Tempest's observation endpoint returns SI units only; the station's own unit
   preference comes back separately in `station_units`, so `utils/format.js` does
   the conversion itself.
+- Tempest's API documents the personal token as a query parameter only (OpenAPI:
+  `apiKey` in `query`), so it appears in the request URL. That is acceptable for
+  a personal client that talks to one host over TLS; an `Authorization` header is
+  not documented and was not assumed.
 - The observation endpoint has no sky-condition text ("partly cloudy"), so the
   one-line condition at the top is derived from rain, lightning, solar and UV.
   The forecast screen shows Tempest's own condition words, which are English only.
@@ -200,16 +212,22 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 
 ## Version and release
 
-Current version: **2.7.0** (`app.version` in `app.json`).
+Current version: **2.8.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
-When you cut a new version, bump `app.version.code` and `app.version.name` in
-`app.json`, add that version to `CHANGELOG.md`, then run
+When you cut a new version, run `npm run release:prepare 2.8.0`: it bumps
+`app.version.name` and `.code`, inserts the changelog heading, and runs
 `node scripts/release-notes.cjs --write`. That script reads `app.json` rather
 than trusting these words: it updates this README, both install guides and
 `package.json`, and `npm run check` (run by CI) fails if any of them, or the
-newest changelog entry, have drifted again. `.github/dependabot.yml` keeps the
-pinned Actions and npm dependencies current with weekly, grouped pull requests.
+newest changelog entry, have drifted again. CI also fails when a string the app
+asks for has no translation (`scripts/check-i18n.cjs`) and when the built `.zab`
+does not carry the version, app id, permissions and module paths `app.json`
+declares (`npm run verify`, which opens every device package inside the archive).
+`.github/dependabot.yml` keeps the pinned Actions and npm dependencies current
+with weekly, grouped pull requests, and `Dependabot auto-merge` squash-merges a
+single-dependency patch or minor update once CI is green. A major bump, or a
+grouped PR that moves several packages at once, waits for a person.
 `npm test` also covers the release workflow's own rules (`scripts/release-tag.cjs`)
 and the API payloads the mapper reads (`scripts/fixtures/`), and a weekly
 **Links** run checks that the release downloads and tag links still resolve.
@@ -232,8 +250,25 @@ tests, `npm run check` and the build, then attaches the `.zab` as
   exists, so commit a bump first.
 
 The download links in this README and both install guides return 404 until one of
-those has run. An existing release is not overwritten: delete it on GitHub first,
-otherwise publish a new version.
+those has run. A normal publish never overwrites an existing release. If a
+published package itself is wrong, re-cut that version from its tag instead of
+inventing a new one:
+
+```bash
+gh workflow run release.yml --ref v2.8.0 -f republish=true
+```
+
+That rebuilds and tests the tagged tree, then replaces the asset on the existing
+release (`gh release upload --clobber`) and refuses to run from any other commit.
+The run executes the workflow as it exists on that tag, so a release cut before
+this workflow existed cannot be repaired this way; delete it or publish a new
+version. For a workflow change, `-f dry_run=true` builds the same package and
+leaves it as a **tempest-watch-dry-run** workflow artifact without publishing
+anything. A
+failed Release or Links run opens (or comments on) an issue rather than sitting
+red in the Actions tab, and every published package carries build provenance:
+`gh attestation verify tempest-watch-balance2.zab --repo josephwmi/tempest-watch`
+confirms which workflow and commit produced the file you sideloaded.
 
 What the workflow refuses, and why:
 

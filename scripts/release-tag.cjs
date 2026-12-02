@@ -3,28 +3,31 @@
 //   node scripts/release-tag.cjs
 //
 // Reads the GitHub Actions environment (GITHUB_EVENT_NAME, GITHUB_REF_TYPE,
-// GITHUB_REF_NAME), asks gh whether that release already exists and what the
-// last one was, writes `tag=` and `exists=` to $GITHUB_OUTPUT, and exits 1 with
-// a ::error:: line when the run must not publish. This lives here rather than in
-// the workflow's shell so the cases below are unit tested by `npm test`.
+// GITHUB_REF_NAME, REPUBLISH, DRY_RUN), asks gh whether that release already
+// exists and what the last one was, writes `tag=`, `exists=` and `replace=` to
+// $GITHUB_OUTPUT, and exits 1 with a ::error:: line when the run must not
+// publish. This lives here rather than in the workflow's shell so the cases
+// below are unit tested by `npm test`.
 const fs = require('fs')
 const path = require('path')
 const { spawnSync } = require('child_process')
 
 const ROOT = path.join(__dirname, '..')
 
-// A pushed tag has to be the version the package will claim. Every other
-// trigger (a push to main, a manual run) takes the tag from app.json.
+// A pushed tag (or a run started from a tag) has to be the version the package
+// will claim. Every other trigger (a push to main, a manual run on main) takes
+// the tag from app.json.
 //
-// A pushed tag that finds its release already there is a real mistake. A push
-// to main that finds it is just a push without a version bump, so it skips
-// instead of failing.
+// A pushed tag that finds its release already there is a real mistake unless the
+// run asked to replace its asset. A push to main that finds it is just a push
+// without a version bump, so it skips instead of failing.
 //
 // A new release must also carry a version code above the last one: the watch
 // app store keys on it, so a package with an equal or lower code never installs
-// as an update. Both lookups are injected so this can be tested without gh.
+// as an update. A replacement is the same version re-cut, so it skips that
+// check. Both lookups are injected so this can be tested without gh.
 function planRelease(trigger, releaseExists, previousRelease) {
-  const fromTag = trigger.event === 'push' && trigger.refType === 'tag'
+  const fromTag = trigger.refType === 'tag'
   const tag = fromTag ? trigger.refName : 'v' + trigger.version
 
   if (fromTag && tag !== 'v' + trigger.version) {
@@ -32,24 +35,35 @@ function planRelease(trigger, releaseExists, previousRelease) {
   }
 
   const exists = !!releaseExists(tag)
-  if (fromTag && exists) return { error: 'release ' + tag + ' already exists', tag: tag }
-  if (exists) return { tag: tag, exists: true }
 
-  // Looked up only when something will actually be published, so a skipped
-  // push to main costs one gh call instead of two.
-  const previous = typeof previousRelease === 'function' ? previousRelease() : previousRelease
-  const code = Number(trigger.code)
-  const previousCode = previous ? Number(previous.code) : NaN
-  if (isFinite(code) && isFinite(previousCode) && code <= previousCode) {
-    return {
-      error:
-        'version code ' + code + ' is not newer than ' + previousCode +
-        ' in ' + previous.tag + ': bump app.version.code',
-      tag: tag
+  // A dry run is a build check, not a publish: it neither skips nor creates.
+  if (trigger.dryRun) return { tag: tag, exists: false, replace: false, dryRun: true }
+
+  if (exists && !trigger.replace) {
+    if (fromTag) return { error: 'release ' + tag + ' already exists', tag: tag }
+    return { tag: tag, exists: true, replace: false }
+  }
+
+  const replace = exists && !!trigger.replace
+
+  // Looked up only when a new release will actually be published, so a skipped
+  // push to main costs one gh call instead of two. A replacement is the same
+  // version, so its own code is not a bar to clear.
+  if (!replace) {
+    const previous = typeof previousRelease === 'function' ? previousRelease() : previousRelease
+    const code = Number(trigger.code)
+    const previousCode = previous ? Number(previous.code) : NaN
+    if (isFinite(code) && isFinite(previousCode) && code <= previousCode) {
+      return {
+        error:
+          'version code ' + code + ' is not newer than ' + previousCode +
+          ' in ' + previous.tag + ': bump app.version.code',
+        tag: tag
+      }
     }
   }
 
-  return { tag: tag, exists: false }
+  return { tag: tag, exists: false, replace: replace }
 }
 
 function appVersion() {
@@ -91,11 +105,12 @@ function previousRelease(repo) {
 function main() {
   const version = appVersion()
   const trigger = {
-    event: process.env.GITHUB_EVENT_NAME || '',
     refType: process.env.GITHUB_REF_TYPE || '',
     refName: process.env.GITHUB_REF_NAME || '',
     version: version.name,
-    code: version.code
+    code: version.code,
+    replace: process.env.REPUBLISH === 'true',
+    dryRun: process.env.DRY_RUN === 'true'
   }
 
   const result = planRelease(
@@ -114,8 +129,15 @@ function main() {
   }
 
   const output = process.env.GITHUB_OUTPUT
-  if (output) fs.appendFileSync(output, 'tag=' + result.tag + '\nexists=' + result.exists + '\n')
-  if (result.exists) console.log(result.tag + ' is already published: nothing to do')
+  if (output) {
+    fs.appendFileSync(
+      output,
+      'tag=' + result.tag + '\nexists=' + result.exists + '\nreplace=' + result.replace + '\n'
+    )
+  }
+  if (result.dryRun) console.log('dry run: building ' + result.tag + ' without publishing')
+  else if (result.replace) console.log('republishing ' + result.tag + ' (replacing the package)')
+  else if (result.exists) console.log(result.tag + ' is already published: nothing to do')
   else console.log('publishing ' + result.tag + ' (code ' + trigger.code + ')')
 }
 

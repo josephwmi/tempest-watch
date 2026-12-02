@@ -10,6 +10,9 @@ on:
 
 permissions:
   contents: read
+  # A broken download must reach the maintainer: a scheduled red run is not
+  # something anyone sees on a Monday morning.
+  issues: write
 
 jobs:
   links:
@@ -26,3 +29,14 @@ jobs:
 
       - name: Check the repository's own links
         run: node scripts/check-links.cjs
+
+      - name: Report the failure on an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILURE_TITLE: Release links broken
+          FAILURE_BODY: |
+            A release link stopped resolving.
+            Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            See the step log for the URL.
+        run: node scripts/report-failure.cjs

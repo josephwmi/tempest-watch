@@ -199,6 +199,10 @@ export function toForecastViewModel(payload, cfg) {
       high: convert(day.air_temp_high),
       low: convert(day.air_temp_low),
       precip: num(day.precip_probability),
+      // Epoch seconds, station time; the page converts them with the day's own
+      // offset so a watch in another timezone shows the station's clock.
+      sunrise: num(day.sunrise),
+      sunset: num(day.sunset),
       conditions: day.conditions || ''
     }))
   }

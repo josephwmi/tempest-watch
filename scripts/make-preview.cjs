@@ -25,8 +25,9 @@ const CAPTIONS = [
   ['2 · Wind', 'Average, compass direction with degrees, and the gust.'],
   ['3 · Air', 'Humidity, dew point, pressure with its rising or falling word.'],
   ['4 · Sun, rain, lightning', 'The last line becomes a strike count with its distance during a storm; otherwise it is the solar reading.'],
-  ['5 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath."],
-  ['6 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
+  ['5 · Sunrise and sunset', "The station's own clock times for today, and how much daylight the day has."],
+  ['6 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath."],
+  ['7 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
 ]
 
 const T0 = 1700000000
@@ -65,6 +66,8 @@ const FORECAST = {
         air_temp_high: 26.2,
         air_temp_low: 15.4,
         precip_probability: 10,
+        sunrise: T0 + 7 * 3600,
+        sunset: T0 + 16 * 3600,
         conditions: 'Partly cloudy'
       },
       {
@@ -72,6 +75,8 @@ const FORECAST = {
         air_temp_high: 25,
         air_temp_low: 14.2,
         precip_probability: 20,
+        sunrise: T0 + 86400 + 7 * 3600 + 120,
+        sunset: T0 + 86400 + 16 * 3600 - 180,
         conditions: 'Clear'
       }
     ]
@@ -86,7 +91,9 @@ function unescapePo(text) {
 function readPo(file) {
   const src = fs.readFileSync(file, 'utf8')
   const map = {}
-  const re = /msgid "((?:[^"\\]|\\.)*)"\nmsgstr "((?:[^"\\]|\\.)*)"/g
+  // \r?\n: a Windows checkout of the .po carries CRLF, and a regex that only
+  // accepts LF silently reads no strings at all (the preview then shows keys).
+  const re = /msgid "((?:[^"\\]|\\.)*)"\r?\nmsgstr "((?:[^"\\]|\\.)*)"/g
   let match
   while ((match = re.exec(src))) map[unescapePo(match[1])] = unescapePo(match[2])
   return map
@@ -188,7 +195,7 @@ async function build() {
         { cls: 'w-temp', text: described.temp },
         { cls: 'w-feels', text: described.feels }
       ]
-    } else if (page === 5) {
+    } else if (page === 6) {
       lines = [{ cls: 'w-note', text: t('supportText') }]
     } else {
       lines = [

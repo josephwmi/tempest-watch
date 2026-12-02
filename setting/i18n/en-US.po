@@ -58,9 +58,6 @@ msgstr "No station saved yet."
 msgid "test"
 msgstr "Test connection"
 
-msgid "testing"
-msgstr "Checking with Tempest..."
-
 msgid "enterIdFirst"
 msgstr "Enter a station ID first."
 
@@ -70,23 +67,8 @@ msgstr "Enter your personal access token first. Tempest needs it for every reque
 msgid "tokenMissing"
 msgstr "(access token still missing)"
 
-msgid "okPrefix"
-msgstr "Connected:"
-
-msgid "errAuth"
-msgstr "Tempest rejected the token. Check it, or create a new one."
-
-msgid "errNotFound"
-msgstr "That station ID was not found. Check the digits."
-
-msgid "errNoData"
-msgstr "The station answered but has no reading yet. Is the Tempest online?"
-
-msgid "errNetwork"
-msgstr "Could not reach Tempest. Check the phone's connection."
-
 msgid "howToRead"
-msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure) and sun/rain. The middle button fetches again."
+msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure), sun/rain, sunrise/sunset and the forecast. The middle button fetches again."
 
 msgid "swipeHint"
 msgstr "Pull down on the watch app to refresh, or open the app again."

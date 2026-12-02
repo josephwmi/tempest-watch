@@ -4,21 +4,23 @@
 // exactly what each screen would show.
 import { comfortLabel, conditionLabel, formatAge } from '../utils/format'
 
-export const PAGES = 6
+export const PAGES = 7
 
 export const PAGE = {
   TEMP: 0,
   WIND: 1,
   AIR: 2,
   SUNRAIN: 3,
-  FORECAST: 4,
-  SUPPORT: 5
+  SUNTIMES: 4,
+  FORECAST: 5,
+  SUPPORT: 6
 }
 
 // Which widgets each page shows. Pages 1-4 share one three-row stack. This is
 // the only list: PAGE_WIDGETS below is derived from it.
 const WIDGETS = [
   ['temp', 'feels'],
+  ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
@@ -133,6 +135,28 @@ function strikeText(vm, opts) {
   return t('solar') + ' ' + (vm.solar === null ? '--' : vm.solar + ' W/m\u00b2')
 }
 
+function pad2(n) {
+  return (n < 10 ? '0' : '') + n
+}
+
+// A station-local clock time ("07:12"). `dayStart` is the epoch of that day's
+// local midnight, so the difference is seconds since local midnight whatever
+// the watch's own timezone is. Empty when there is nothing to show.
+export function stationClock(epoch, dayStart) {
+  if (!epoch || !dayStart) return ''
+  const offset = ((epoch - dayStart) % 86400 + 86400) % 86400
+  const hours = Math.floor(offset / 3600)
+  const minutes = Math.floor((offset % 3600) / 60)
+  return pad2(hours) + ':' + pad2(minutes)
+}
+
+// "9h 22m": how much daylight the day has.
+export function dayLengthText(day) {
+  if (!day || !day.sunrise || !day.sunset || day.sunset <= day.sunrise) return ''
+  const mins = Math.round((day.sunset - day.sunrise) / 60)
+  return Math.floor(mins / 60) + 'h ' + pad2(mins % 60) + 'm'
+}
+
 function precipSuffix(day) {
   if (!day || day.precip === null || day.precip === undefined) return ''
   return SEP + day.precip + '%'
@@ -203,6 +227,24 @@ export function describePage(page, vm, opts) {
         out.mid += SEP + '+' + vm.rainLastHour + ' ' + vm.rainUnit
       }
       out.small = strikeText(vm, opts)
+      break
+    }
+    case PAGE.SUNTIMES: {
+      const days = (opts && opts.forecast && Array.isArray(opts.forecast.days)) ? opts.forecast.days : []
+      const today = days[0]
+      const sunrise = today ? stationClock(today.sunrise, today.start) : ''
+      const sunset = today ? stationClock(today.sunset, today.start) : ''
+      if (!sunrise || !sunset) {
+        out.big = '--'
+        out.mid = t('noForecast')
+        out.small = t('tapRefresh')
+        break
+      }
+      // Times are the station's own, so they match the day the forecast is for
+      // even when the watch is set to another timezone.
+      out.big = sunrise
+      out.mid = t('sunset') + ' ' + sunset
+      out.small = t('daylight') + ' ' + dayLengthText(today)
       break
     }
     case PAGE.FORECAST: {

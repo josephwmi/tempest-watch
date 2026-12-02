@@ -169,7 +169,7 @@ Page(
       w.title = text(L.title, { color: COLOR_DIM })
       w.cond = text(L.cond, { color: COLOR_ACCENT })
 
-      // Page 1 (temperature) has its own taller slot; pages 2-5 share three rows:
+      // Page 1 (temperature) has its own taller slot; pages 2-6 share three rows:
       // a big number, an accent line, a dim line.
       w.temp = text(L.temp)
       w.feels = text(L.feels, { color: COLOR_DIM })
@@ -397,7 +397,7 @@ Page(
       if (params.config) this.state.config = normalizeConfig(params.config)
       if (params.ok) {
         // Compared with the reading already stored, before this one replaces it.
-        this.state.trends = trendsBetween(readLastReading(), params)
+        this.state.trends = trendsBetween(readLastReading(), params, Date.now())
         this.state.view = params
         this.state.error = null
         this.state.stale = false

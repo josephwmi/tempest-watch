@@ -77,7 +77,17 @@ msgstr "Last strike"
 msgid "solar"
 msgstr "Solar"
 
-# Page 5: forecast
+# Page 7 is the support screen.
+
+# Page 5: sunrise and sunset
+
+msgid "sunset"
+msgstr "Sunset"
+
+msgid "daylight"
+msgstr "Daylight"
+
+# Page 6: forecast
 
 msgid "today"
 msgstr "Today"

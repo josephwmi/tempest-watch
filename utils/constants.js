@@ -43,6 +43,11 @@ export const STALE_AFTER_S = 15 * 60
 export const WIND_TREND_MIN = { mph: 0.5, 'km/h': 1 }
 export const PRESSURE_TREND_MIN = { inHg: 0.01, hPa: 0.3 }
 
+// Two readings further apart than this are not a trend: the previous reading is
+// whatever the shortcut card kept, which can be from yesterday. Comparing those
+// would point an arrow at a day's change and call it the last refresh's.
+export const TREND_MAX_GAP_S = 10 * 60
+
 // The phone caches a reading for a minute, a forecast for half an hour.
 export const CACHE_TTL_MS = 60000
 export const FORECAST_TTL_MS = 1800000

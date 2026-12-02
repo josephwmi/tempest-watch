@@ -1,0 +1,206 @@
+// Checks the built package, not just the sources it was built from.
+//
+//   node scripts/verify-build.cjs [path/to.zab]
+//
+// Every other gate reads the tree. This one opens the .zab the workflow is
+// about to publish and asserts that each device package inside it carries the
+// version, app id, permissions and module paths app.json declares. Needs
+// `unzip` on PATH (present on GitHub's ubuntu runners and in Git Bash).
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const crypto = require('crypto')
+const { spawnSync } = require('child_process')
+
+const ROOT = path.join(__dirname, '..')
+const DIST = path.join(ROOT, 'dist')
+
+function unzip(args) {
+  const result = spawnSync('unzip', args, { maxBuffer: 32 * 1024 * 1024 })
+  if (result.error) throw new Error('unzip is required to verify the build: ' + result.error.message)
+  if (result.status !== 0) {
+    throw new Error('unzip ' + args.join(' ') + ' failed: ' + String(result.stderr || '').trim())
+  }
+  return result.stdout
+}
+
+function entries(zipPath) {
+  return String(unzip(['-Z1', zipPath]))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
+function member(zipPath, name) {
+  return unzip(['-p', zipPath, name])
+}
+
+function json(zipPath, name) {
+  const raw = member(zipPath, name)
+  try {
+    return JSON.parse(String(raw))
+  } catch (e) {
+    throw new Error(name + ' in ' + path.basename(zipPath) + ' is not JSON')
+  }
+}
+
+// What app.json says every package inside the .zab must agree with. This build
+// has one target ("default"); a second one would need its name passed in, or the
+// packages for it would be measured against the wrong module paths.
+function expectedFrom(appJson) {
+  const app = appJson.app
+  return {
+    appId: app.appId,
+    name: app.version.name,
+    code: app.version.code,
+    permissions: (appJson.permissions || []).slice(),
+    page: appJson.targets.default.module.page.pages[0],
+    sideService: appJson.targets.default.module['app-side'].path,
+    setting: appJson.targets.default.module.setting.path,
+    widget: appJson.targets.default.module['app-widget'].widgets[0].path
+  }
+}
+
+// manifest.json at the root of the .zab: one entry per device package.
+function checkManifest(manifest, expected) {
+  const problems = []
+  if (!manifest || manifest.configVersion !== 'v3') problems.push('manifest configVersion is not v3')
+  const zpks = manifest && Array.isArray(manifest.zpks) ? manifest.zpks : []
+  if (zpks.length === 0) problems.push('manifest lists no device packages')
+
+  const shapes = []
+  zpks.forEach((entry) => {
+    const where = 'manifest package ' + (entry && entry.name)
+    if (!entry || !/^[0-9a-f]+\.zpk$/.test(String(entry.name))) problems.push(where + ' has no name')
+    const version = (entry && entry.version) || {}
+    if (version.name !== expected.name) problems.push(where + ' is version ' + version.name)
+    if (Number(version.code) !== Number(expected.code)) problems.push(where + ' is code ' + version.code)
+    ;((entry && entry.platforms) || []).forEach((p) => {
+      if (p && p.screenType && shapes.indexOf(p.screenType) === -1) shapes.push(p.screenType)
+    })
+  })
+  if (shapes.indexOf('round') === -1) problems.push('the package carries no round-screen build')
+  if (shapes.indexOf('square') === -1) problems.push('the package carries no square-screen build')
+  return problems
+}
+
+// app.json as it appears inside one device package.
+function checkInnerApp(app, expected) {
+  const problems = []
+  if (!app || !app.app) return ['a device package has no app manifest']
+  if (app.app.appId !== expected.appId) problems.push('appId is ' + app.app.appId + ', not ' + expected.appId)
+  if (app.app.version.name !== expected.name) problems.push('version is ' + app.app.version.name)
+  if (Number(app.app.version.code) !== Number(expected.code)) problems.push('version code is ' + app.app.version.code)
+
+  const permissions = Array.isArray(app.permissions) ? app.permissions : []
+  expected.permissions.forEach((p) => {
+    if (permissions.indexOf(p) === -1) problems.push('permission ' + p + ' is missing')
+  })
+
+  const module = app.module || {}
+  const pages = (module.page && module.page.pages) || []
+  if (pages.indexOf(expected.page) === -1) problems.push('page ' + expected.page + ' is missing')
+  if (!module['app-side'] || module['app-side'].path !== expected.sideService) {
+    problems.push('app-side ' + expected.sideService + ' is missing')
+  }
+  if (!module.setting || module.setting.path !== expected.setting) {
+    problems.push('setting ' + expected.setting + ' is missing')
+  }
+  const widgets = (module['app-widget'] && module['app-widget'].widgets) || []
+  if (!Array.isArray(widgets) || widgets.length === 0) problems.push('the shortcut card is missing')
+  else if (widgets[0].path !== expected.widget) problems.push('the shortcut card points at ' + widgets[0].path)
+  return problems
+}
+
+function packageJson(zpkPath) {
+  // A device package holds app.json next to device.zip; older zeus versions put
+  // the manifest inside device.zip instead.
+  if (entries(zpkPath).indexOf('app.json') !== -1) return json(zpkPath, 'app.json')
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-verify-')), 'device.zip')
+  fs.writeFileSync(tmp, member(zpkPath, 'device.zip'))
+  const app = json(tmp, 'app.json')
+  fs.rmSync(path.dirname(tmp), { recursive: true, force: true })
+  return app
+}
+
+function verify(filePath) {
+  const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  const expected = expectedFrom(appJson)
+  const problems = []
+
+  const names = entries(filePath)
+  if (names.indexOf('manifest.json') === -1) throw new Error('the .zab has no manifest.json')
+  const manifest = json(filePath, 'manifest.json')
+  checkManifest(manifest, expected).forEach((p) => problems.push(p))
+
+  // A package the manifest does not name would still sit in the archive.
+  names
+    .filter((name) => /\.zpk$/.test(name))
+    .forEach((name) => {
+      if (!manifest.zpks.some((entry) => entry.name === name)) {
+        problems.push(name + ' is in the package but not in manifest.json')
+      }
+    })
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-verify-'))
+  try {
+    manifest.zpks.forEach((entry) => {
+      if (names.indexOf(entry.name) === -1) {
+        problems.push(entry.name + ' is listed in manifest.json but missing from the package')
+        return
+      }
+      const zpkPath = path.join(dir, entry.name)
+      const bytes = member(filePath, entry.name)
+      fs.writeFileSync(zpkPath, bytes)
+      // The file name is the md5 of the package: a mismatch means the archive
+      // was assembled with a stale or corrupted member.
+      const md5 = crypto.createHash('md5').update(bytes).digest('hex')
+      if (entry.md5 && md5 !== entry.md5) problems.push(entry.name + ' has md5 ' + md5 + ', not ' + entry.md5)
+      checkInnerApp(packageJson(zpkPath), expected).forEach((p) =>
+        problems.push(entry.name + ': ' + p)
+      )
+    })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+
+  return { problems, packages: manifest.zpks.length }
+}
+
+function main() {
+  const arg = process.argv[2]
+  let file = arg
+  if (!file) {
+    if (!fs.existsSync(DIST)) {
+      console.error('No .zab given and dist/ does not exist: run npx zeus build first')
+      process.exit(1)
+    }
+    const found = fs.readdirSync(DIST).filter((f) => f.endsWith('.zab')).sort()
+    if (found.length !== 1) {
+      console.error('Expected one .zab in dist/, found ' + found.length)
+      process.exit(1)
+    }
+    file = path.join(DIST, found[0])
+  }
+
+  let result
+  try {
+    result = verify(file)
+  } catch (e) {
+    console.log('::error::' + (e && e.message ? e.message : e))
+    process.exit(1)
+  }
+  if (result.problems.length) {
+    result.problems.forEach((p) => console.log('::error::' + p))
+    console.log('\n' + path.basename(file) + ' does not match app.json')
+    process.exit(1)
+  }
+  console.log(
+    path.basename(file) + ': ' + result.packages + ' device packages carry the app.json version, ' +
+    'app id, permissions and module paths'
+  )
+}
+
+module.exports = { expectedFrom, checkManifest, checkInnerApp }
+
+if (require.main === module) main()

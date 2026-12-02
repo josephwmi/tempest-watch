@@ -1,0 +1,58 @@
+name: Dependabot auto-merge
+
+# Weekly dependency PRs rot when nobody merges them. This waits for CI on each
+# single-dependency patch or minor Dependabot PR and squash-merges it once
+# everything is green; a failed check stops the step, so a red PR is never
+# merged. Major bumps and grouped PRs are deliberately left for a person.
+#
+# pull_request_target, not pull_request: a workflow triggered by a Dependabot PR
+# gets a read-only token and could not merge anything. This workflow never checks
+# out or runs the PR's code, so the write token is not exposed to it.
+on:
+  pull_request_target:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The base branch, never the pull request's own commit: this workflow has a
+      # write token and must not run code the PR supplies. The decision script
+      # comes from the branch being merged into.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+
+      - uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2
+        id: meta
+
+      - name: Decide whether this update may merge itself
+        id: decide
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+        run: node scripts/dependabot-plan.cjs
+
+      - name: Merge single-dependency patch and minor updates once CI passes
+        if: steps.decide.outputs.merge == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # CI is triggered by the same PR event, so the checks can take a few
+          # seconds to appear; wait for them rather than reading an empty list.
+          for i in $(seq 1 20); do
+            states=$(gh pr checks "$PR" --json state --jq '[.[].state] | join(",")' 2>/dev/null || true)
+            if [ -n "$states" ]; then break; fi
+            sleep 15
+          done
+          # Fails the step when any check fails or is cancelled.
+          gh pr checks "$PR" --watch --fail-fast
+          gh pr merge "$PR" --squash --delete-branch

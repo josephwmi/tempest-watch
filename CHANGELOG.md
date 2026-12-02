@@ -3,6 +3,25 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.8.0
+
+- A sunrise and sunset screen: the station's own clock times for today and how
+  much daylight the day has.
+- The wind and pressure arrows only compare readings less than ten minutes
+  apart. A snapshot kept from yesterday is not a trend, so it no longer draws a
+  direction that belongs to a day's change.
+- One dropped connection or server error is retried once inside the same
+  deadline instead of leaving the reading stale for fifteen minutes.
+- The shortcut card ignores a snapshot written by an older version of the app.
+- The release workflow can replace the package on an existing release
+  (`republish`), build without publishing (`dry_run`), and says what the
+  changelog says instead of a generated commit list. It also signs the package's
+  provenance, opens an issue when it fails, and is capped at twenty minutes.
+- The built `.zab` is opened and checked against `app.json`, and every string the
+  app asks for is checked against its translation. Dependabot's single-dependency
+  patch and minor PRs merge themselves once CI is green; a major bump or a
+  grouped PR waits for a person.
+
 ## 2.7.0
 
 - The wind and pressure lines carry a trend arrow comparing the last two
