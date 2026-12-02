@@ -64,10 +64,12 @@ function parseArgs(argv) {
   return opts
 }
 
-// app.json against the last published release: behind it means the bump was cut
-// from an old tree, while ahead of it is the normal window between the bump
-// commit and the publish that follows, so only one of the two is a failure.
-function releaseComparison(current, tag) {
+// app.json against the last published release. Behind it means the bump was cut
+// from an old tree, which is a mistake anywhere. Ahead of it is the window
+// between a bump commit and the publish that follows: CI runs inside that window
+// and reports it, but on a machine release:prepare refuses the tree as stale, so
+// there the doctor fails rather than promising a bump that would be refused.
+function releaseComparison(current, tag, ci) {
   const order = compareVersions(current, String(tag || '').replace(/^v/, ''))
   if (order < 0) {
     return {
@@ -76,9 +78,16 @@ function releaseComparison(current, tag) {
     }
   }
   if (order > 0) {
+    if (ci) {
+      return {
+        status: 'warn',
+        text: 'app.json is ' + current + ', ahead of the last published release ' + tag + ': that release is still to be published'
+      }
+    }
     return {
-      status: 'warn',
-      text: 'app.json is ' + current + ', ahead of the last published release ' + tag + ': that release is still to be published'
+      status: 'fail',
+      text: 'app.json is ' + current + ', ahead of the last published release ' + tag +
+        ': publish it first, or release:prepare refuses this tree as stale'
     }
   }
   return null
@@ -175,7 +184,7 @@ function main() {
       add('fail', 'cannot read the last published release (' + lookup.skipped + '): the version-code guard would be skipped')
     } else {
       if (lookup.ghProblem) add('warn', 'read the baseline from the local tag ' + lookup.previous.tag + ': gh said "' + lookup.ghProblem + '"')
-      const compared = releaseComparison(app.version.name, lookup.previous.tag)
+      const compared = releaseComparison(app.version.name, lookup.previous.tag, opts.ci)
       if (compared) add(compared.status, compared.text)
       else add('ok', 'app.json is ' + app.version.name + ' (code ' + app.version.code + '), matching ' + lookup.previous.tag +
         ' (published code ' + lookup.previous.code + ')')

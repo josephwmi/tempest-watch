@@ -1791,9 +1791,19 @@ test('doctor: a branch checkout is not a release checkout', () => {
   assert.deepEqual(doctor.parseArgs(['--ci']), { ci: true, error: '' })
   assert.equal(doctor.parseArgs([]).ci, false)
   assert.equal(doctor.parseArgs(['--nope']).error, 'unknown option --nope')
-  assert.equal(doctor.releaseComparison('2.9.0', 'v2.9.0'), null)
-  assert.equal(doctor.releaseComparison('2.8.0', 'v2.9.0').status, 'fail')
-  assert.equal(doctor.releaseComparison('2.9.1', 'v2.9.0').status, 'warn')
+  assert.equal(doctor.releaseComparison('2.9.0', 'v2.9.0', false), null)
+  assert.equal(doctor.releaseComparison('2.9.0', 'v2.9.0', true), null)
+  assert.equal(doctor.releaseComparison('2.8.0', 'v2.9.0', false).status, 'fail')
+  assert.equal(doctor.releaseComparison('2.8.0', 'v2.9.0', true).status, 'fail', 'behind the release is a mistake in CI too')
+  // Ahead of the release: CI is inside that window after the bump commit, while
+  // on a machine release:prepare refuses the tree as stale, so the doctor must not
+  // say it is ready.
+  const aheadLocal = doctor.releaseComparison('2.9.1', 'v2.9.0', false)
+  assert.equal(aheadLocal.status, 'fail')
+  assert.match(aheadLocal.text, /refuses this tree as stale/)
+  const aheadCi = doctor.releaseComparison('2.9.1', 'v2.9.0', true)
+  assert.equal(aheadCi.status, 'warn')
+  assert.match(aheadCi.text, /still to be published/)
 })
 
 test('doctor: the checks that only apply off a branch report instead of failing', () => {
