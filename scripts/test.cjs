@@ -1833,6 +1833,13 @@ test('version code: a hand-edited code is refused', () => {
   assert.equal(check.codeMismatch(require('../app.json').app.version), null, 'app.json carries the code its version derives')
 })
 
+test('version code: the bump verifies the code it just wrote', () => {
+  const { POST_CHECKS } = require('./prepare-release.cjs')
+  const names = POST_CHECKS.map((entry) => entry[0])
+  assert.equal(names[0], 'check-version-code.cjs', 'the code is checked before anything else')
+  names.forEach((name) => assert.ok(fs.existsSync(path.join(__dirname, name)), name + ' exists'))
+})
+
 test('failure report: one issue per workflow title', () => {
   const { findIssue } = require('./report-failure.cjs')
   const issues = [{ number: 3, title: 'Release links broken' }, { number: 4, title: 'Release workflow failed' }]

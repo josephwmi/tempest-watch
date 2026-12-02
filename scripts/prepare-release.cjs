@@ -27,8 +27,14 @@ const CHANGELOG = path.join(ROOT, 'CHANGELOG.md')
 
 // The checks `npm run check` runs that can pass before the changelog entry is
 // filled in. --check-entry is deliberately not here: release:prepare leaves the
-// entry empty on purpose, and CI refuses that until it has words.
-const POST_CHECKS = [['check-i18n.cjs', []], ['make-preview.cjs', ['--check']]]
+// entry empty on purpose, and CI refuses that until it has words. The code check
+// comes first, because the bump has just written that code: a code that is not
+// the one the version derives rolls the bump back instead of being committed.
+const POST_CHECKS = [
+  ['check-version-code.cjs', []],
+  ['check-i18n.cjs', []],
+  ['make-preview.cjs', ['--check']]
+]
 
 function parseVersion(text) {
   const m = String(text == null ? '' : text).trim().match(/^(\d+)\.(\d+)\.(\d+)$/)
@@ -335,7 +341,8 @@ module.exports = {
   dirtyProblem,
   planPreparation,
   parseArgs,
-  repoSlug
+  repoSlug,
+  POST_CHECKS
 }
 
 if (require.main === module) {
