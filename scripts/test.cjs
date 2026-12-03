@@ -1844,8 +1844,11 @@ test('release: doctor, end to end: a bump ahead of its release warns in CI and f
     assert.equal(ci.status, 0, ci.stdout + ci.stderr)
     assert.match(ci.stdout, /skip gh has no login in this checkout: set GH_TOKEN to read the published release here/)
     // gh cannot list the releases here, so the baseline is the local tag and the
-    // doctor says which one and why instead of passing over it quietly.
-    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "not authenticated"/)
+    // doctor says which one and why instead of passing over it quietly. Why gh
+    // failed is gh's own wording, which differs by environment (a logged-out
+    // machine says "not authenticated", the runner says "unreadable"), so it is
+    // the tag, not that text, that this test holds the doctor to.
+    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "[^"]+"/)
     assert.match(
       ci.stdout,
       /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
