@@ -240,9 +240,12 @@ nothing: is `gh` installed and logged in, is this checkout the published one, is
 anything uncommitted, and do the docs still agree with `app.json`. `gh` must be
 2.40 or newer and logged in with `gh auth login`; without it the bump still runs
 but says the version-code check was skipped, and the Release workflow refuses to
-publish rather than guess. A `gh` installed by hand from the release archive does
-not update itself: unpack the newer archive and compare it with the published
-`checksums.txt` before replacing the old binary. CI runs the same doctor with
+publish rather than guess. Under `--ci` the remedy differs: a `gh` lookup the
+doctor cannot make names `GH_TOKEN` rather than `gh auth login`, since a workflow
+checkout has no login to make and passes a token instead. A `gh` installed by
+hand from the release archive does not update itself: unpack the newer archive
+and compare it with the published `checksums.txt` before replacing the old
+binary. CI runs the same doctor with
 `--ci` on every push and pull request: there a branch has no `gh` login and sits
 behind `main`, so those two checks report and step aside, while a tree behind the
 published release or drifted docs still turn the run red. An `app.json` ahead of
