@@ -15,14 +15,10 @@ function gh(args) {
   return spawnSync('gh', args, { encoding: 'utf8' })
 }
 
-function main() {
-  const title = process.env.FAILURE_TITLE
-  const body = process.env.FAILURE_BODY || ''
-  if (!title) {
-    console.error('FAILURE_TITLE is not set')
-    process.exit(1)
-  }
-
+// The open-or-comment decision, with the gh caller injectable so the branches
+// can be tested without a repository. Returns the issue it commented on, if any,
+// and the result of the call that acted on the report.
+function report(title, body, gh) {
   const list = gh(['issue', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title'])
   let existing = null
   if (list.status === 0 && list.stdout) {
@@ -36,13 +32,25 @@ function main() {
   const result = existing
     ? gh(['issue', 'comment', String(existing.number), '--body', body])
     : gh(['issue', 'create', '--title', title, '--body', body])
-  if (result.status !== 0) {
-    console.error(String(result.stderr || result.stdout || 'gh failed').trim())
-    process.exit(1)
-  }
-  console.log(existing ? 'commented on issue #' + existing.number : 'opened an issue')
+  return { existing: existing, result: result }
 }
 
-module.exports = { findIssue }
+function main() {
+  const title = process.env.FAILURE_TITLE
+  const body = process.env.FAILURE_BODY || ''
+  if (!title) {
+    console.error('FAILURE_TITLE is not set')
+    process.exit(1)
+  }
+
+  const outcome = report(title, body, gh)
+  if (outcome.result.status !== 0) {
+    console.error(String(outcome.result.stderr || outcome.result.stdout || 'gh failed').trim())
+    process.exit(1)
+  }
+  console.log(outcome.existing ? 'commented on issue #' + outcome.existing.number : 'opened an issue')
+}
+
+module.exports = { findIssue, report }
 
 if (require.main === module) main()

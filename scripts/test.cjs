@@ -2009,6 +2009,66 @@ test('failure report: one issue per workflow title', () => {
   assert.equal(findIssue(null, 'x'), null)
 })
 
+test('failure report: an open issue with that title gets a comment, not a second issue', () => {
+  const { report } = require('./report-failure.cjs')
+  const calls = []
+  function gh(args) {
+    calls.push(args)
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify([{ number: 7, title: 'Release links broken' }, { number: 8, title: 'Release workflow failed' }]) }
+    return { status: 0, stdout: '' }
+  }
+  const outcome = report('Release links broken', 'body one', gh)
+  assert.deepEqual(outcome.existing, { number: 7, title: 'Release links broken' })
+  assert.equal(outcome.result.status, 0)
+  assert.deepEqual(calls[0], ['issue', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title'])
+  assert.deepEqual(calls[1], ['issue', 'comment', '7', '--body', 'body one'])
+})
+
+test('failure report: no open issue with that title opens one', () => {
+  const { report } = require('./report-failure.cjs')
+  const calls = []
+  function gh(args) {
+    calls.push(args)
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify([{ number: 7, title: 'Release links broken' }]) }
+    return { status: 0, stdout: '' }
+  }
+  const outcome = report('Release workflow failed', 'body two', gh)
+  assert.equal(outcome.existing, null)
+  assert.deepEqual(calls[1], ['issue', 'create', '--title', 'Release workflow failed', '--body', 'body two'])
+})
+
+test('failure report: a failed or unreadable listing still opens the issue', () => {
+  const { report } = require('./report-failure.cjs')
+  const calls = []
+  function gh(args) {
+    calls.push(args)
+    if (args[1] === 'list') return { status: 1, stdout: '' }
+    return { status: 0, stdout: '' }
+  }
+  assert.equal(report('Release links broken', 'body', gh).existing, null)
+  assert.deepEqual(calls[1], ['issue', 'create', '--title', 'Release links broken', '--body', 'body'])
+
+  calls.length = 0
+  function ghUnreadable(args) {
+    calls.push(args)
+    if (args[1] === 'list') return { status: 0, stdout: 'not json' }
+    return { status: 0, stdout: '' }
+  }
+  assert.equal(report('Release links broken', 'body', ghUnreadable).existing, null)
+  assert.deepEqual(calls[1], ['issue', 'create', '--title', 'Release links broken', '--body', 'body'])
+})
+
+test('failure report: a failed comment comes back so the run fails', () => {
+  const { report } = require('./report-failure.cjs')
+  function gh(args) {
+    if (args[1] === 'list') return { status: 0, stdout: JSON.stringify([{ number: 7, title: 'Release links broken' }]) }
+    return { status: 1, stderr: 'gh is not authenticated' }
+  }
+  const outcome = report('Release links broken', 'body', gh)
+  assert.equal(outcome.result.status, 1)
+  assert.equal(outcome.result.stderr, 'gh is not authenticated')
+})
+
 test('release: a manual run takes the tag from app.json', () => {
   const { planRelease } = require('./release-tag.cjs')
   const dispatch = { event: 'workflow_dispatch', refType: 'branch', refName: 'main', version: '2.6.0' }
