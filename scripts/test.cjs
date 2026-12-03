@@ -1847,10 +1847,17 @@ test('release: doctor, end to end: behind main skips in CI and fails locally', (
 test('release: doctor, end to end: a bump ahead of its release warns in CI and fails locally', () => {
   const repo = doctorRepo()
   try {
-    repo.git(['tag', 'v2.9.0'])
-    const bumped = repo.script('prepare-release.cjs', ['2.9.1'])
+    // Derived from the copied app.json, so the next patch bump is still one
+    // ahead of the tag this repo cuts, whatever version the tree carries.
+    const current = JSON.parse(fs.readFileSync(path.join(repo.work, 'app.json'), 'utf8')).app.version.name
+    const parts = current.split('.').map(Number)
+    const next = parts[0] + '.' + parts[1] + '.' + (parts[2] + 1)
+    const tag = 'v' + current
+    const escaped = (text) => text.replace(/\./g, '\\.')
+    repo.git(['tag', tag])
+    const bumped = repo.script('prepare-release.cjs', [next])
     assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr)
-    repo.commit('2.9.1')
+    repo.commit(next)
 
     const ci = repo.doctor(true)
     assert.equal(ci.status, 0, ci.stdout + ci.stderr)
@@ -1860,21 +1867,21 @@ test('release: doctor, end to end: a bump ahead of its release warns in CI and f
     // doctor says which one, why, and that a runner has GH_TOKEN to set.
     assert.match(
       ci.stdout,
-      /warn read the baseline from the local tag v2\.9\.0: gh has no login in this checkout: set GH_TOKEN to read the published release here/
+      new RegExp('warn read the baseline from the local tag ' + escaped(tag) + ': gh has no login in this checkout: set GH_TOKEN to read the published release here')
     )
     assert.match(
       ci.stdout,
-      /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
+      new RegExp('warn app\\.json is ' + escaped(next) + ', ahead of the last published release ' + escaped(tag) + ': that release is still to be published')
     )
-    assert.doesNotMatch(ci.stdout, /fail app\.json is 2\.9\.1/)
+    assert.doesNotMatch(ci.stdout, new RegExp('fail app\\.json is ' + escaped(next)))
 
     const local = repo.doctor(false)
     assert.equal(local.status, 1)
     assert.match(
       local.stdout,
-      /fail app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: publish it first/
+      new RegExp('fail app\\.json is ' + escaped(next) + ', ahead of the last published release ' + escaped(tag) + ': publish it first')
     )
-    assert.doesNotMatch(local.stdout, /warn app\.json is 2\.9\.1/)
+    assert.doesNotMatch(local.stdout, new RegExp('warn app\\.json is ' + escaped(next)))
   } finally {
     repo.remove()
   }
