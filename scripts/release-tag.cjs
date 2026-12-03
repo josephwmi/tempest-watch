@@ -101,10 +101,16 @@ function appVersion() {
 // no previous release": the guard is skipped either way, and an unauthenticated
 // gh is the ordinary way that happens, so the caller has to be able to say so.
 // gh prints its own hint, so that text is matched rather than the exit code.
+// On a runner it names no login at all: it asks for GH_TOKEN instead, which
+// says nothing about a host or a login, so that hint is matched too.
 function classifyGhFailure(result) {
   if (result && result.error && result.error.code === 'ENOENT') return 'not installed'
   const text = String(((result && result.stderr) || '') + ((result && result.stdout) || '')).toLowerCase()
-  if (text.indexOf('gh auth login') !== -1 || text.indexOf('not logged into any github hosts') !== -1) {
+  if (
+    text.indexOf('gh auth login') !== -1 ||
+    text.indexOf('not logged into any github hosts') !== -1 ||
+    text.indexOf('set the gh_token environment variable') !== -1
+  ) {
     return 'not authenticated'
   }
   return 'unreadable'

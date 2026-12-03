@@ -1587,7 +1587,7 @@ test('release: a skipped version-code check says why', () => {
   const { classifyGhFailure, previousReleaseLookup } = require('./release-tag.cjs')
   const { skipNote } = require('./prepare-release.cjs')
 
-  // A machine without gh, and the two messages gh prints when it has no token.
+  // A machine without gh, and the three messages gh prints when it has no token.
   assert.equal(classifyGhFailure({ error: { code: 'ENOENT' }, status: null }), 'not installed')
   assert.equal(
     classifyGhFailure({ status: 1, stderr: 'To get started with GitHub CLI, please run:  gh auth login\n' }),
@@ -1595,6 +1595,18 @@ test('release: a skipped version-code check says why', () => {
   )
   assert.equal(
     classifyGhFailure({ status: 1, stderr: 'You are not logged into any GitHub hosts. To log in, run: gh auth login' }),
+    'not authenticated'
+  )
+  // On a runner gh names no login host: it asks for GH_TOKEN instead, as it
+  // does when GITHUB_ACTIONS is set and the token is empty.
+  assert.equal(
+    classifyGhFailure({
+      status: 4,
+      stderr:
+        'gh: To use GitHub CLI in a GitHub Actions workflow, set the GH_TOKEN environment variable. Example:\n' +
+        '  env:\n' +
+        '    GH_TOKEN: ${{ github.token }}\n'
+    }),
     'not authenticated'
   )
   assert.equal(classifyGhFailure({ status: 1, stderr: 'HTTP 502: Bad Gateway' }), 'unreadable')
@@ -1843,12 +1855,10 @@ test('release: doctor, end to end: a bump ahead of its release warns in CI and f
     const ci = repo.doctor(true)
     assert.equal(ci.status, 0, ci.stdout + ci.stderr)
     assert.match(ci.stdout, /skip gh has no login in this checkout: set GH_TOKEN to read the published release here/)
-    // gh cannot list the releases here, so the baseline is the local tag and the
-    // doctor says which one and why instead of passing over it quietly. Why gh
-    // failed is gh's own wording, which differs by environment (a logged-out
-    // machine says "not authenticated", the runner says "unreadable"), so it is
-    // the tag, not that text, that this test holds the doctor to.
-    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "[^"]+"/)
+    // gh cannot list the releases here (on a runner it asks for GH_TOKEN
+    // instead of naming a login host), so the baseline is the local tag and the
+    // doctor says which one and why instead of passing over it quietly.
+    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "not authenticated"/)
     assert.match(
       ci.stdout,
       /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
