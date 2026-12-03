@@ -245,7 +245,9 @@ not update itself: unpack the newer archive and compare it with the published
 `checksums.txt` before replacing the old binary. CI runs the same doctor with
 `--ci` on every push and pull request: there a branch has no `gh` login and sits
 behind `main`, so those two checks report and step aside, while a tree behind the
-published release or drifted docs still turn the run red.
+published release or drifted docs still turn the run red. An `app.json` ahead of
+its release fails locally, because `release:prepare` refuses that tree as stale,
+but only warns there, inside the window between a bump commit and its publish.
 
 ### Cutting a release
 
