@@ -1857,8 +1857,11 @@ test('release: doctor, end to end: a bump ahead of its release warns in CI and f
     assert.match(ci.stdout, /skip gh has no login in this checkout: set GH_TOKEN to read the published release here/)
     // gh cannot list the releases here (on a runner it asks for GH_TOKEN
     // instead of naming a login host), so the baseline is the local tag and the
-    // doctor says which one and why instead of passing over it quietly.
-    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "not authenticated"/)
+    // doctor says which one, why, and that a runner has GH_TOKEN to set.
+    assert.match(
+      ci.stdout,
+      /warn read the baseline from the local tag v2\.9\.0: gh has no login in this checkout: set GH_TOKEN to read the published release here/
+    )
     assert.match(
       ci.stdout,
       /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
@@ -1934,6 +1937,30 @@ test('doctor: the checks that only apply off a branch report instead of failing'
   const onCi = doctor.authVerdict(anonymous, true)
   assert.equal(onCi.status, 'skip')
   assert.match(onCi.text, /GH_TOKEN/, 'the skip says how to give CI a login')
+  // The baseline warning names the same remedy: a runner passes GH_TOKEN, a
+  // machine logs in with gh, and anything else gh printed is passed through.
+  assert.equal(
+    doctor.ghWhy('not authenticated', true),
+    'gh has no login in this checkout: set GH_TOKEN to read the published release here'
+  )
+  assert.equal(doctor.ghWhy('not authenticated', false), 'gh is not authenticated: run gh auth login')
+  assert.equal(doctor.ghWhy('unreadable', true), 'gh said "unreadable"')
+  // With nothing to compare against, the failure names the same remedy: a
+  // runner passes GH_TOKEN, a machine logs in with gh.
+  assert.equal(
+    doctor.missingBaseline('not authenticated', true),
+    'cannot read the last published release (gh has no login in this checkout: ' +
+      'set GH_TOKEN to read the published release here): the version-code guard would be skipped'
+  )
+  assert.equal(
+    doctor.missingBaseline('not authenticated', false),
+    'cannot read the last published release (gh is not authenticated: run gh auth login): ' +
+      'the version-code guard would be skipped'
+  )
+  assert.equal(
+    doctor.missingBaseline('not installed', true),
+    'cannot read the last published release (gh said "not installed"): the version-code guard would be skipped'
+  )
   const loggedIn = doctor.parseAuthStatus('Logged in to github.com account josephwmi (keyring)')
   assert.deepEqual(doctor.authVerdict(loggedIn, true), {
     status: 'ok',

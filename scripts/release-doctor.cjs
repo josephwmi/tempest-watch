@@ -96,7 +96,11 @@ function releaseComparison(current, tag, ci) {
 
 // A workflow checkout has no personal login, so there the missing one is said
 // out loud and the GH_TOKEN the workflow sets is what makes the published
-// release readable; on a machine it is the login the bump needs.
+// release readable; on a machine it is the login the bump needs. The baseline
+// warning names the same remedy, so the two cannot drift apart.
+const NO_LOGIN_CI = 'gh has no login in this checkout: set GH_TOKEN to read the published release here'
+const NO_LOGIN_LOCAL = 'gh is not authenticated: run gh auth login'
+
 function authVerdict(state, ci) {
   if (state.loggedIn) {
     return {
@@ -105,9 +109,24 @@ function authVerdict(state, ci) {
     }
   }
   if (ci) {
-    return { status: 'skip', text: 'gh has no login in this checkout: set GH_TOKEN to read the published release here' }
+    return { status: 'skip', text: NO_LOGIN_CI }
   }
-  return { status: 'fail', text: 'gh is not authenticated: run gh auth login' }
+  return { status: 'fail', text: NO_LOGIN_LOCAL }
+}
+
+// Why the baseline came from a local tag, and what to do about it, which
+// depends on where the doctor runs. Anything else gh printed is passed through,
+// since only its login hints are understood.
+function ghWhy(problem, ci) {
+  if (problem === 'not authenticated') return ci ? NO_LOGIN_CI : NO_LOGIN_LOCAL
+  return 'gh said "' + problem + '"'
+}
+
+// With nothing readable to compare against, the failure says what is missing and
+// the remedy for it, the same one the baseline warning names.
+function missingBaseline(skipped, ci) {
+  return 'cannot read the last published release (' + ghWhy(skipped, ci) +
+    '): the version-code guard would be skipped'
 }
 
 // A branch is behind main until it merges, which is why CI reports the count
@@ -182,9 +201,9 @@ function main() {
   } else {
     const lookup = previousReleaseLookup(repo)
     if (!lookup.previous) {
-      add('fail', 'cannot read the last published release (' + lookup.skipped + '): the version-code guard would be skipped')
+      add('fail', missingBaseline(lookup.skipped, opts.ci))
     } else {
-      if (lookup.ghProblem) add('warn', 'read the baseline from the local tag ' + lookup.previous.tag + ': gh said "' + lookup.ghProblem + '"')
+      if (lookup.ghProblem) add('warn', 'read the baseline from the local tag ' + lookup.previous.tag + ': ' + ghWhy(lookup.ghProblem, opts.ci))
       const compared = releaseComparison(app.version.name, lookup.previous.tag, opts.ci)
       if (compared) add(compared.status, compared.text)
       else add('ok', 'app.json is ' + app.version.name + ' (code ' + app.version.code + '), matching ' + lookup.previous.tag +
@@ -221,6 +240,8 @@ module.exports = {
   parseArgs,
   releaseComparison,
   authVerdict,
+  ghWhy,
+  missingBaseline,
   behindVerdict,
   MIN_GH
 }
