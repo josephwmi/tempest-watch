@@ -1817,6 +1817,8 @@ test('release: doctor, end to end: behind main skips in CI and fails locally', (
 
     const ci = repo.doctor(true)
     assert.equal(ci.status, 0, ci.stdout + ci.stderr)
+    // No personal login here: said out loud rather than passing over quietly.
+    assert.match(ci.stdout, /skip gh has no login in this checkout: set GH_TOKEN to read the published release here/)
     assert.match(ci.stdout, /skip 1 commit behind origin\/main: a branch is behind main until it merges/)
     assert.doesNotMatch(ci.stdout, /fail 1 commit behind/)
 
@@ -1840,6 +1842,10 @@ test('release: doctor, end to end: a bump ahead of its release warns in CI and f
 
     const ci = repo.doctor(true)
     assert.equal(ci.status, 0, ci.stdout + ci.stderr)
+    assert.match(ci.stdout, /skip gh has no login in this checkout: set GH_TOKEN to read the published release here/)
+    // gh cannot list the releases here, so the baseline is the local tag and the
+    // doctor says which one and why instead of passing over it quietly.
+    assert.match(ci.stdout, /warn read the baseline from the local tag v2\.9\.0: gh said "not authenticated"/)
     assert.match(
       ci.stdout,
       /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
