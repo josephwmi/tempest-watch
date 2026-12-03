@@ -3,6 +3,17 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.2
+
+- The release doctor names the login remedy that fits where it runs: under
+  `--ci` a gh lookup it could not make points at `GH_TOKEN`, and on a machine
+  at `gh auth login`.
+- gh on a GitHub Actions runner says to set `GH_TOKEN` rather than to log in,
+  so that message is understood as an unauthenticated lookup instead of an
+  unreadable one.
+- With nothing published to compare against, the doctor's failure names the
+  same remedy as its warning instead of the bare reason.
+
 ## 2.9.0
 
 - The up and down keys page through the seven screens, and so does turning the
