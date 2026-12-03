@@ -35,9 +35,10 @@ jobs:
         run: npm run check
 
       # The prerequisites release:prepare refuses on, checked on every push
-      # instead of at bump time. --ci tells the doctor that a branch has no gh
-      # login and sits behind main by design, so those checks report and step
-      # aside; a tree behind the published release or drifted docs still fail it.
+      # instead of at bump time. A branch has no gh login, sits behind main by
+      # design, and is ahead of its release between the bump and the publish,
+      # which --ci tells the doctor to report and step aside from; a tree behind
+      # the published release or drifted docs still fail it.
       - name: Release prerequisites are in place
         env:
           # gh reads the token from GH_TOKEN: without it CI has no login at all.

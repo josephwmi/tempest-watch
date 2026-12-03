@@ -19,6 +19,7 @@ const path = require('path')
 const { spawnSync } = require('child_process')
 const NOTES = require('./release-notes.cjs')
 const { previousReleaseLookup } = require('./release-tag.cjs')
+const { parseVersion, compareVersions, codeForVersion } = require('./version.cjs')
 
 const ROOT = path.join(__dirname, '..')
 const APP = path.join(ROOT, 'app.json')
@@ -34,22 +35,6 @@ const POST_CHECKS = [
   ['check-i18n.cjs', []],
   ['make-preview.cjs', ['--check']]
 ]
-
-function parseVersion(text) {
-  const m = String(text == null ? '' : text).trim().match(/^(\d+)\.(\d+)\.(\d+)$/)
-  if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3])]
-}
-
-function compareVersions(a, b) {
-  const x = parseVersion(a)
-  const y = parseVersion(b)
-  if (!x || !y) return 0
-  for (let i = 0; i < 3; i++) {
-    if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
-  }
-  return 0
-}
 
 function usage() {
   console.error('usage: node scripts/prepare-release.cjs <version> [--dry-run] [--allow-dirty] [--allow-stale]')
@@ -78,16 +63,6 @@ function parseArgs(argv) {
     if (!opts.version) opts.version = arg
   }
   return opts
-}
-
-// The store's version code, derived from the version so the two cannot drift:
-// major*10000 + minor*100 + patch. A version newer than the published one then
-// always carries a higher code, which is the only thing the store checks.
-function codeForVersion(version) {
-  const parts = parseVersion(version)
-  if (!parts) return NaN
-  if (parts[1] > 99 || parts[2] > 99) return NaN
-  return parts[0] * 10000 + parts[1] * 100 + parts[2]
 }
 
 // The next version must be new and moving forward; the code must too, because

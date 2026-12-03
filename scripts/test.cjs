@@ -7,6 +7,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
+const { spawnSync } = require('node:child_process')
 
 const ROOT = path.join(__dirname, '..')
 
@@ -1754,6 +1755,107 @@ test('release: the version code comes from the version', () => {
   assert.deepEqual(p.planBump({ name: '2.9.0', code: 20900 }, '2.10.0'), { name: '2.10.0', code: 21000 })
   // The flag that let a reseed pick its own code is gone: it could only fail.
   assert.match(p.parseArgs(['--code', '25', '2.9.1']).error, /unknown option --code/)
+})
+
+// release:doctor, end to end: the checkout is copied into a temporary git repo
+// so the checks that differ only by refs run the way CI runs them. gh is given
+// an empty config directory, so it reports no login there whatever the machine
+// has, and the release baseline comes from the local tags. The origin is a local
+// bare repo whose path ends in github.com/<owner>/<name>.git, so the slug parses
+// the same without a network.
+function doctorRepo(options) {
+  const opts = options || {}
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-doctor-'))
+  const work = path.join(base, 'work')
+  const remote = opts.slug === false
+    ? path.join(base, 'remote.git')
+    : path.join(base, 'github.com', 'josephwmi', 'tempest-watch.git')
+  const ghConfig = path.join(base, 'gh-config')
+  fs.mkdirSync(work)
+  fs.mkdirSync(path.dirname(remote), { recursive: true })
+  fs.mkdirSync(ghConfig)
+  for (const entry of fs.readdirSync(ROOT)) {
+    if (entry === '.git' || entry === 'node_modules' || entry === 'dist') continue
+    fs.cpSync(path.join(ROOT, entry), path.join(work, entry), { recursive: true })
+  }
+  const env = Object.assign({}, process.env, { GH_CONFIG_DIR: ghConfig, GH_TOKEN: '', GITHUB_TOKEN: '' })
+  const child = (args) => spawnSync(process.execPath, args, { cwd: work, encoding: 'utf8', env: env })
+  const git = (args) => {
+    const run = spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t'].concat(args), {
+      cwd: work,
+      encoding: 'utf8'
+    })
+    assert.equal(run.status, 0, 'git ' + args.join(' ') + ': ' + run.stderr)
+    return run.stdout
+  }
+  git(['init', '-q', '-b', 'main', '.'])
+  git(['init', '-q', '--bare', remote])
+  git(['remote', 'add', 'origin', remote.replace(/\\/g, '/')])
+  git(['add', '-A'])
+  git(['commit', '-qm', 'base'])
+  return {
+    work: work,
+    git: git,
+    commit: (message) => {
+      git(['add', '-A'])
+      git(['commit', '-qm', message])
+    },
+    script: (file, args) => child([path.join('scripts', file)].concat(args || [])),
+    doctor: (ci) => child(['scripts/release-doctor.cjs'].concat(ci ? ['--ci'] : [])),
+    remove: () => fs.rmSync(base, { recursive: true, force: true })
+  }
+}
+
+test('release: doctor, end to end: behind main skips in CI and fails locally', () => {
+  const repo = doctorRepo({ slug: false })
+  try {
+    repo.git(['push', '-q', 'origin', 'HEAD:main'])
+    fs.writeFileSync(path.join(repo.work, 'later.txt'), 'x\n')
+    repo.commit('later on main')
+    repo.git(['push', '-q', 'origin', 'HEAD:main'])
+    repo.git(['reset', '-q', '--hard', 'HEAD~1'])
+
+    const ci = repo.doctor(true)
+    assert.equal(ci.status, 0, ci.stdout + ci.stderr)
+    assert.match(ci.stdout, /skip 1 commit behind origin\/main: a branch is behind main until it merges/)
+    assert.doesNotMatch(ci.stdout, /fail 1 commit behind/)
+
+    const local = repo.doctor(false)
+    assert.equal(local.status, 1)
+    assert.match(local.stdout, /fail 1 commit behind origin\/main: update before preparing a version/)
+    assert.match(local.stdout, /must be fixed before release:prepare\./)
+    assert.doesNotMatch(local.stdout, /skip 1 commit behind/)
+  } finally {
+    repo.remove()
+  }
+})
+
+test('release: doctor, end to end: a bump ahead of its release warns in CI and fails locally', () => {
+  const repo = doctorRepo()
+  try {
+    repo.git(['tag', 'v2.9.0'])
+    const bumped = repo.script('prepare-release.cjs', ['2.9.1'])
+    assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr)
+    repo.commit('2.9.1')
+
+    const ci = repo.doctor(true)
+    assert.equal(ci.status, 0, ci.stdout + ci.stderr)
+    assert.match(
+      ci.stdout,
+      /warn app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: that release is still to be published/
+    )
+    assert.doesNotMatch(ci.stdout, /fail app\.json is 2\.9\.1/)
+
+    const local = repo.doctor(false)
+    assert.equal(local.status, 1)
+    assert.match(
+      local.stdout,
+      /fail app\.json is 2\.9\.1, ahead of the last published release v2\.9\.0: publish it first/
+    )
+    assert.doesNotMatch(local.stdout, /warn app\.json is 2\.9\.1/)
+  } finally {
+    repo.remove()
+  }
 })
 
 test('links: every URL names the documents that carry it', () => {

@@ -12,7 +12,8 @@ const path = require('path')
 const { spawnSync } = require('child_process')
 const { previousReleaseLookup } = require('./release-tag.cjs')
 const notes = require('./release-notes.cjs')
-const { repoSlug, compareVersions } = require('./prepare-release.cjs')
+const { repoSlug } = require('./prepare-release.cjs')
+const { compareVersions } = require('./version.cjs')
 
 const ROOT = path.join(__dirname, '..')
 

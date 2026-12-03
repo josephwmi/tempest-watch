@@ -10,7 +10,7 @@
 // on every push.
 const fs = require('fs')
 const path = require('path')
-const { codeForVersion } = require('./prepare-release.cjs')
+const { codeForVersion } = require('./version.cjs')
 
 const ROOT = path.join(__dirname, '..')
 
