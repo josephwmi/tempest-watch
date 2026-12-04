@@ -3,6 +3,16 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.7
+
+- The checks no longer depend on your line endings: text files are checked out
+  as LF on every platform, so `npm run check` passes on a Windows clone instead
+  of calling the preview out of date. A clone from before this change runs
+  `git checkout -- .` once after pulling, as the README now says.
+- Nothing the watch draws changed: the same page, settings and side service
+  bundles are built as 2.9.6, now from zeus 1.10.3 and device types 4.0.0.
+
+
 ## 2.9.6
 
 - The phone side is checked the same way as the watch: every string in

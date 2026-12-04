@@ -40,7 +40,7 @@ Zeus CLI can push straight to a bridged watch. Nothing is hosted, nothing is sca
    For the finished bundle instead of a dev preview:
 
    ```bash
-   npx zeus install --path "dist/1138029-Tempest-2.9.6-<timestamp>.zab" --target "<your watch, e.g. Amazfit Balance 2>"
+   npx zeus install --path "dist/1138029-Tempest-2.9.7-<timestamp>.zab" --target "<your watch, e.g. Amazfit Balance 2>"
    ```
 
 ---
@@ -84,6 +84,6 @@ in the programme that permits `zpkd1://` links at all. Route 1 sidesteps all of 
 
 ## Which file to use
 
-`tempest-watch/dist/1138029-Tempest-2.9.6-<timestamp>.zab`, renamed to
+`tempest-watch/dist/1138029-Tempest-2.9.7-<timestamp>.zab`, renamed to
 `tempest-watch-balance2.zab` when you upload it — also at
-<https://github.com/josephwmi/tempest-watch/releases/download/v2.9.6/tempest-watch-balance2.zab>
+<https://github.com/josephwmi/tempest-watch/releases/download/v2.9.7/tempest-watch-balance2.zab>
