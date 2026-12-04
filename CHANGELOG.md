@@ -3,6 +3,15 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.6
+
+- The phone side is checked the same way as the watch: every string in
+  `setting/i18n/en-US.po` must be inside the settings page that ships, because
+  that page carries its own copy of the table. A translation that went missing
+  from the page where the station ID and token are entered now fails CI instead
+  of showing an empty label on the phone.
+
+
 ## 2.9.5
 
 - The build that gets published is checked, not just the sources: the compiled
