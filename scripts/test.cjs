@@ -653,6 +653,10 @@ async function loadPage() {
   pkg('i18n', 'index.js')
   put('node_modules/i18n/index.js', 'export function gettext(id) { return globalThis.__t ? globalThis.__t(id) : id }')
 
+  // The page asks @zos/i18n for the current language, as Zepp OS documents.
+  pkg('@zos/i18n', 'index.js')
+  put('node_modules/@zos/i18n/index.js', 'export function getText(id) { return globalThis.__t ? globalThis.__t(id) : id }')
+
   pkg('@zos/ui', 'index.js')
   put('node_modules/@zos/ui/index.js', [
     'const mk = (prefix) => new Proxy({}, { get: (_, k) => prefix + k })',
@@ -1097,8 +1101,8 @@ test('watch page and settings: setup prompts for both fields, token never called
   const po = fs.readFileSync(path.join(ROOT, 'page/i18n/en-US.po'), 'utf8')
   assert.ok(page.includes('ERR.NO_STATION'), 'watch prompts for the station ID')
   assert.ok(page.includes('ERR.NO_TOKEN'), 'watch prompts for the token')
-  assert.ok(page.includes("gettext('noStationHelp')"), 'the station prompt is localized')
-  assert.ok(page.includes("gettext('noTokenHelp')"), 'the token prompt is localized')
+  assert.ok(page.includes("getText('noStationHelp')"), 'the station prompt is localized')
+  assert.ok(page.includes("getText('noTokenHelp')"), 'the token prompt is localized')
   for (const id of ['noStationHelp', 'noTokenHelp', 'authHelp', 'badStationHelp', 'badDataHelp']) {
     assert.ok(po.includes('msgid "' + id + '"'), id + ' has a string')
   }
@@ -1136,14 +1140,14 @@ test('support screen: the exact donation text with a literal $JosephWMI', () => 
   assert.ok(m, 'supportText is a plain msgstr (no interpolation)')
   assert.equal(m[1], 'Thanks for downloading this app! To donate: CashApp: $JosephWMI')
   const page = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
-  assert.ok(page.includes("gettext('supportText')"), 'body shows the translated support text')
+  assert.ok(page.includes("getText('supportText')"), 'body shows the translated support text')
   assert.ok(page.includes("setText(w.supTitle, '')"), 'no extra title text')
   assert.ok(!page.includes('${'), 'no template interpolation in the page')
 })
 
 test('watch page: localized, swipeable and auto refreshing', () => {
   const src = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
-  assert.match(src, /from 'i18n'/, 'watch strings come from gettext')
+  assert.match(src, /from '@zos\/i18n'/, 'watch strings come from getText')
   assert.ok(!/RETRY_TEXT/.test(src), 'the retry label is translated too')
   assert.match(src, /onGesture\(\{/, 'swipe gestures are registered')
   assert.match(src, /offGesture\(\)/, 'the gesture listener is released')
@@ -2281,6 +2285,7 @@ test('i18n: every string the app asks for is translated, and none are dead', asy
   assert.deepEqual(i18n.poKeys('msgid "a"\nmsgstr "A"\n\nmsgid ""\nmsgstr ""\nmsgid "b"\nmsgstr "B"'), ['a', 'b'])
   assert.deepEqual(i18n.poKeys('msgid "a"\r\nmsgstr "A"\r\n'), ['a'], 'a CRLF checkout still reads')
   assert.deepEqual(i18n.gettextKeys("gettext('x'); gettext('x'); gettext('y')"), ['x', 'y'])
+  assert.deepEqual(i18n.gettextKeys("getText('x'); getText('y')"), ['x', 'y'], 'the page spells it getText')
   const report = await i18n.collect()
   for (const r of report) {
     assert.deepEqual(r.missing, [], r.name + ' has strings with no translation')

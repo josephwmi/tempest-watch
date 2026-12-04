@@ -31,9 +31,11 @@ function poKeys(source) {
   return keys
 }
 
+// The page asks the current language with getText from @zos/i18n, the settings
+// page with gettext from 'i18n': both spellings name a string the app asks for.
 function gettextKeys(source) {
   const keys = []
-  const re = /\bgettext\('([^']+)'\)/g
+  const re = /\bget(?:text|Text)\('([^']+)'\)/g
   let match
   while ((match = re.exec(source))) if (keys.indexOf(match[1]) === -1) keys.push(match[1])
   return keys

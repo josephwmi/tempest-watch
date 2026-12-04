@@ -7,7 +7,7 @@ import {
   onKey, offKey, KEY_UP, KEY_DOWN, KEY_EVENT_CLICK,
   onDigitalCrown, offDigitalCrown, KEY_HOME
 } from '@zos/interaction'
-import { gettext } from 'i18n'
+import { getText } from '@zos/i18n'
 
 import { AUTO_REFRESH_MS, ERR, STALE_AFTER_S, isConfigured, normalizeConfig } from '../utils/constants'
 import { readLastReading, saveLastReading } from '../utils/watchstore'
@@ -236,7 +236,7 @@ Page(
         w: L.retry.w,
         h: L.retry.h,
         radius: L.retry.radius,
-        text: gettext('retry'),
+        text: getText('retry'),
         text_size: L.retry.font,
         color: 0x000000,
         normal_color: COLOR_ACCENT,
@@ -396,7 +396,7 @@ Page(
     // Everything describePage() needs, including a fresh clock.
     ctx() {
       return {
-        t: gettext,
+        t: getText,
         nowMs: Date.now(),
         stale: this.isStale(),
         trends: this.state.trends,
@@ -531,27 +531,27 @@ Page(
 
       if (!keepData) {
         if (this.state.loading && !hasView) {
-          message = gettext('fetching')
+          message = getText('fetching')
         } else if (this.state.error === ERR.NO_STATION || (cfg && !isConfigured(cfg))) {
-          message = gettext('noStationHelp')
+          message = getText('noStationHelp')
         } else if (this.state.error === ERR.NO_TOKEN) {
-          message = gettext('noTokenHelp')
+          message = getText('noTokenHelp')
         } else if (this.state.error === ERR.AUTH) {
-          message = gettext('authHelp')
+          message = getText('authHelp')
           retry = true
         } else if (this.state.error === ERR.BAD_STATION) {
-          message = gettext('badStationHelp')
+          message = getText('badStationHelp')
         } else if (this.state.error === ERR.BAD_DATA) {
-          message = gettext('badDataHelp')
+          message = getText('badDataHelp')
           retry = true
         } else if (this.state.error === ERR.TIMEOUT) {
-          message = gettext('timeoutHelp')
+          message = getText('timeoutHelp')
           retry = true
         } else if (this.state.error === ERR.HTTP || this.state.error === ERR.NETWORK) {
-          message = this.state.errorText || gettext('unreachable')
+          message = this.state.errorText || getText('unreachable')
           retry = true
         } else if (!hasView && !this.state.loading) {
-          message = gettext('noReading')
+          message = getText('noReading')
           retry = true
         }
       }
@@ -569,7 +569,7 @@ Page(
       // Until the station's name is known the title is the app's own name, the
       // line the first-run screen shows, never an empty or undefined value.
       w.title.setProperty(hmUI.prop.VISIBLE, true)
-      if (!hasView) w.title.setProperty(hmUI.prop.TEXT, gettext('tempest'))
+      if (!hasView) w.title.setProperty(hmUI.prop.TEXT, getText('tempest'))
       this.state.dots.forEach((d, i) => {
         d.setProperty(hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN)
         d.setProperty(hmUI.prop.VISIBLE, pageVisible)
@@ -582,7 +582,7 @@ Page(
       // Numbers stay on screen under a failed refresh, so one dim line says why
       // they are the old ones. The amber header carries the "Stale" word.
       const note = keepData && this.state.error && this.state.page !== PAGE.SUPPORT
-        ? gettext('lastRefreshFailed')
+        ? getText('lastRefreshFailed')
         : ''
       if (w.note) {
         w.note.setProperty(hmUI.prop.VISIBLE, !!note)
@@ -595,7 +595,7 @@ Page(
       if (!w.supBody) return
       // The screen shows exactly the support text and nothing else.
       setText(w.supTitle, '')
-      setText(w.supBody, gettext('supportText'))
+      setText(w.supBody, getText('supportText'))
     },
 
     namesOnPage(name) {
