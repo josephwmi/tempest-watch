@@ -2261,6 +2261,19 @@ test('package: the page bundle is refused when it asks the wrong i18n module', (
   assert.ok(v.checkPageI18n(noModule, 'page').some((p) => p.indexOf('@zos/i18n') !== -1))
 })
 
+test('package: every settings string must be inside the shipped settings page', () => {
+  const v = require('./verify-build.cjs')
+  // The settings page carries its own table: zeus inlines the .po into setting.js.
+  const po = 'msgid "title"\r\nmsgstr "Tempest weather station"\r\n\r\nmsgid "units"\r\nmsgstr "Units"\r\n'
+  const pairs = v.poStrings(po)
+  assert.deepEqual(pairs.map((p) => p.id), ['title', 'units'])
+  const bundle = 'const t=HmUtils.gettextFactory({"en-US":{title:"Tempest weather station",units:"Units"}})'
+  assert.deepEqual(v.checkSettingsI18n(bundle, pairs, 'settings page'), [])
+  const missing = v.checkSettingsI18n('{"en-US":{title:"Tempest weather station"}}', pairs, 'settings page')
+  assert.equal(missing.length, 1)
+  assert.match(missing[0], /units/)
+})
+
 test('package: the README describes the last verified build', () => {
   const v = require('./verify-build.cjs')
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')

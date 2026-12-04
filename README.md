@@ -228,9 +228,10 @@ newest changelog entry, have drifted again. CI also fails when a string the app
 asks for has no translation (`scripts/check-i18n.cjs`) and when the built `.zab`
 does not carry the version, app id, permissions and module paths `app.json`
 declares, or when the compiled page inside it asks the settings page's `gettext`
-instead of `@zos/i18n`'s `getText` (which draws "undefined" on a watch): `npm run
-verify` opens every device package inside the archive and reads the page it
-ships.
+instead of `@zos/i18n`'s `getText` (which draws "undefined" on a watch), or when a
+string in `setting/i18n/en-US.po` is not in the settings page that ships: `npm
+run verify` opens every device package inside the archive and reads both pages
+it carries.
 `.github/dependabot.yml` keeps the pinned Actions and npm dependencies current
 with weekly, grouped pull requests, and `Dependabot auto-merge` squash-merges a
 single-dependency patch or minor update once CI is green. A major bump, or a

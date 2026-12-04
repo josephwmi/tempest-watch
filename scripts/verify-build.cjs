@@ -150,6 +150,43 @@ function checkPageI18n(bytes, where) {
   return problems
 }
 
+// The strings a .po file declares: `raw` is the text between the quotes with
+// its escapes intact, which is how zeus copies it into the settings bundle, and
+// `text` is the same string as the phone reads it.
+function poStrings(source) {
+  const pairs = []
+  let id = null
+  String(source)
+    .split('\n')
+    .map((line) => line.replace(/\r$/, ''))
+    .forEach((line) => {
+      if (line.indexOf('msgid "') === 0) {
+        id = line.slice(7, line.lastIndexOf('"'))
+      } else if (line.indexOf('msgstr "') === 0 && id !== null) {
+        const raw = line.slice(8, line.lastIndexOf('"'))
+        pairs.push({ id: id, raw: raw, text: raw.replace(/\\n/g, '\n').replace(/\\"/g, '"') })
+        id = null
+      }
+    })
+  return pairs
+}
+
+// The phone settings page carries its own translation table: zeus inlines
+// setting/i18n/en-US.po into setting.js as a gettextFactory table, so the page
+// never needs a runtime module to resolve a label. A build that dropped a string
+// would leave a field blank or a button unnamed, and only the phone would see
+// it, so every string the .po declares must be inside the shipped page.
+function checkSettingsI18n(bundle, pairs, where) {
+  const text = String(bundle)
+  const problems = []
+  pairs.forEach((pair) => {
+    if (text.indexOf(pair.raw) === -1 && text.indexOf(pair.text) === -1) {
+      problems.push(where + ' is missing the ' + pair.id + ' string')
+    }
+  })
+  return problems
+}
+
 // What README.md says the last verified build wrote: "12 per-device packages:
 // round 360, 416, ... and square 320 x 380, ...". verify() compares that
 // sentence with the archive it opened, so a build that adds or drops a watch
@@ -236,10 +273,28 @@ function pageBundle(zpkPath, pagePath, dir) {
   return bytes
 }
 
+// The compiled settings page inside a device package, or null when the package
+// carries none: its strings are inlined there, so they are read here.
+function settingsBundle(zpkPath, settingPath, dir) {
+  if (entries(zpkPath).indexOf('app-side.zip') === -1) return null
+  const inner = path.join(dir, 'app-side.zip')
+  fs.writeFileSync(inner, member(zpkPath, 'app-side.zip'))
+  // setting/index compiles to setting.js beside app-side.js, named after the
+  // module, not after its entry file.
+  const name = path.basename(path.dirname(settingPath)) + '.js'
+  const text = entries(inner).indexOf(name) === -1 ? null : String(member(inner, name))
+  fs.rmSync(inner, { force: true })
+  return text
+}
+
 function verify(filePath) {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   const expected = expectedFrom(appJson)
   const problems = []
+  const settingsStrings = poStrings(fs.readFileSync(path.join(ROOT, 'setting/i18n/en-US.po'), 'utf8'))
+  if (settingsStrings.length === 0) {
+    problems.push('setting/i18n/en-US.po has no strings to check the settings page against')
+  }
 
   const names = entries(filePath)
   if (names.indexOf('manifest.json') === -1) throw new Error('the .zab has no manifest.json')
@@ -286,6 +341,14 @@ function verify(filePath) {
       } else {
         checkPageI18n(page, entry.name + ' page').forEach((p) => problems.push(p))
       }
+      const settings = settingsBundle(zpkPath, expected.setting, dir)
+      if (settings === null) {
+        problems.push(entry.name + ': the settings page is missing')
+      } else {
+        checkSettingsI18n(settings, settingsStrings, entry.name + ' settings page').forEach((p) =>
+          problems.push(p)
+        )
+      }
     })
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -324,10 +387,19 @@ function main() {
   }
   console.log(
     path.basename(file) + ': ' + result.packages + ' device packages carry the app.json version, ' +
-    'app id, permissions, module paths and the @zos/i18n page strings'
+    'app id, permissions, module paths, the @zos/i18n page strings and every settings string'
   )
 }
 
-module.exports = { expectedFrom, checkManifest, checkInnerApp, checkPageI18n, statedBuild, buildProblems }
+module.exports = {
+  expectedFrom,
+  checkManifest,
+  checkInnerApp,
+  checkPageI18n,
+  poStrings,
+  checkSettingsI18n,
+  statedBuild,
+  buildProblems
+}
 
 if (require.main === module) main()
