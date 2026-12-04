@@ -151,6 +151,11 @@ npx zeus build    # writes dist/1138029-Tempest-2.9.6-<timestamp>.zab
 npm run verify    # opens the built .zab and checks it against app.json
 ```
 
+A clone from before `.gitattributes` keeps its CRLF files until they are checked
+out again, and `npm run check` then fails over line endings that are not in your
+change. Run `git checkout -- .` once after pulling: the tree comes back as LF,
+as the attributes now ask for.
+
 App icon: a sun and a cloud on Tempest purple (#512B59), clipped to a circle with a
 transparent outside. The artwork is `assets-src/icon-source.png`;
 `python3 scripts/make-icon.py` (needs Pillow) writes the same icon as `icon.png`
