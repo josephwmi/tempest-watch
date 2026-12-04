@@ -11,6 +11,7 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { pathToFileURL } = require('url')
+const { sameText } = require('./same-text.cjs')
 
 const ROOT = path.join(__dirname, '..')
 const FILE = path.join(ROOT, 'docs/app-preview.html')
@@ -220,7 +221,7 @@ build()
   .then((expected) => {
     const check = process.argv.includes('--check')
     const actual = fs.readFileSync(FILE, 'utf8')
-    if (actual === expected) {
+    if (sameText(actual, expected)) {
       console.log('docs/app-preview.html screens match page/content.js')
       return
     }
