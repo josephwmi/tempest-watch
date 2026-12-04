@@ -132,8 +132,9 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
    Token. Tempest's API answers every request without a token with HTTP 401, so the
    app fetches nothing until the token is set.
 3. **Station** — tap **List my stations** and pick from what your token can read,
-   or type the digits from tempestwx.com › Settings › Stations (a pasted station URL
-   also works; the app pulls the number out). The list is fetched by the phone's
+   or type the digits from tempestwx.com › Settings › Stations › (click your
+   station) › Status › "Station ID" (a pasted station URL also works; the app
+   pulls the number out). The list is fetched by the phone's
    side service, so if nothing appears, open Tempest on the watch once and the
    answer lands in the settings page a second later.
 4. Pick **imperial** or **metric**, and whether the watch should refresh every

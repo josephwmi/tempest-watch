@@ -49,7 +49,12 @@ function label(opts) {
     color: COLOR_TEXT,
     align_h: hmUI.align.CENTER_H,
     align_v: hmUI.align.CENTER_V,
-    text_style: hmUI.text_style.NONE
+    text_style: hmUI.text_style.NONE,
+    // A text widget that is on screen before its first setProperty draws the
+    // word "undefined" on a watch. Every widget starts with an empty text, and
+    // the title is filled in as soon as a reading or the app's own name is
+    // known.
+    text: ''
   }, opts))
 }
 
@@ -561,7 +566,10 @@ Page(
         if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible && this.namesOnPage(n))
       })
       w.cond.setProperty(hmUI.prop.VISIBLE, hasView)
+      // Until the station's name is known the title is the app's own name, the
+      // line the first-run screen shows, never an empty or undefined value.
       w.title.setProperty(hmUI.prop.VISIBLE, true)
+      if (!hasView) w.title.setProperty(hmUI.prop.TEXT, gettext('tempest'))
       this.state.dots.forEach((d, i) => {
         d.setProperty(hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN)
         d.setProperty(hmUI.prop.VISIBLE, pageVisible)

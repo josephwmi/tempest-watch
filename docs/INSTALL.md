@@ -116,8 +116,9 @@ If your hosting gives you a link with query parameters or a share token, use the
    Data Authorizations › Create Token. Tempest refuses every request without a
    token, so the watch shows "No access token set" until you enter one.
 3. **Station** — tap **List my stations** and pick one, or type the digits from
-   tempestwx.com › Settings › Stations. (Pasting the whole station URL works too;
-   the app pulls the number out.) The list is fetched by the phone's side service:
+   tempestwx.com › Settings › Stations › (click your station) › Status ›
+   "Station ID". (Pasting the whole station URL works too; the app pulls the
+   number out.) The list is fetched by the phone's side service:
    if nothing appears, open Tempest on the watch once and the list arrives within a
    few seconds.
 4. **Units** — imperial (F, mph, inHg, in) or metric (C, km/h, hPa, mm).

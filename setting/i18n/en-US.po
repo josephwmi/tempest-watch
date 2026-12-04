@@ -26,7 +26,7 @@ msgid "oneStation"
 msgstr "This token can read one station."
 
 msgid "whereToFind"
-msgstr "Find the ID at tempestwx.com > Settings > Stations. Create the token at tempestwx.com > Settings > Data Authorizations > Create Token. Tempest refuses every request without a token."
+msgstr "Find the ID at tempestwx.com › Settings › Stations › (click your station) › Status › \"Station ID\". Create the token at tempestwx.com › Settings › Data Authorizations › Create Token. Tempest refuses every request without a token."
 
 msgid "units"
 msgstr "Units"
