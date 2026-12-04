@@ -3,6 +3,13 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.5
+
+- The build that gets published is checked, not just the sources: the compiled
+  page inside every device package must ask `@zos/i18n` for its strings, and
+  never the settings page's `gettext`, which draws "undefined" on a watch. A
+  wrong translation import now fails CI instead of reaching the store.
+
 ## 2.9.4
 
 - Every word above the numbers shows on a watch again: Feels, Gust, Dew point,

@@ -1,7 +1,7 @@
 # Tempest for Zepp OS (Amazfit)
 
-[![version](https://img.shields.io/badge/version-2.9.4-0d7ea8)](#)
-[![release](https://img.shields.io/badge/release-v2.9.4-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
+[![version](https://img.shields.io/badge/version-2.9.5-0d7ea8)](#)
+[![release](https://img.shields.io/badge/release-v2.9.5-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
 [![platform](https://img.shields.io/badge/Zepp%20OS-API%203.0%2B%20round%20%26%20square-4dd0e1)](#)
 
 A watch app that shows live conditions from your own **WeatherFlow Tempest**
@@ -107,8 +107,8 @@ declared in `app.json`); without it the write is skipped and the card stays at
 
 The package is published as a public GitHub release, so there is nothing to host:
 
-- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.9.4>
-- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.9.4/tempest-watch-balance2.zab>
+- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.9.5>
+- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.9.5/tempest-watch-balance2.zab>
 - QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
   `docs/install-qr.png`, which is not committed because it is generated on demand.
 
@@ -147,7 +147,7 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 ```bash
 npm install
 npm test          # mapping, side service, station picker, release rules, layout on every screen size, icons
-npx zeus build    # writes dist/1138029-Tempest-2.9.4-<timestamp>.zab
+npx zeus build    # writes dist/1138029-Tempest-2.9.5-<timestamp>.zab
 npm run verify    # opens the built .zab and checks it against app.json
 ```
 
@@ -214,7 +214,7 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 
 ## Version and release
 
-Current version: **2.9.4** (`app.version` in `app.json`).
+Current version: **2.9.5** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, run `npm run release:prepare <next-version>`: it bumps
@@ -279,7 +279,7 @@ published package itself is wrong, re-cut that version from its tag instead of
 inventing a new one:
 
 ```bash
-gh workflow run release.yml --ref v2.9.4 -f republish=true
+gh workflow run release.yml --ref v2.9.5 -f republish=true
 ```
 
 That rebuilds and tests the tagged tree, then replaces the asset on the existing
