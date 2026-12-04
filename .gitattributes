@@ -1,0 +1,20 @@
+# Text is stored as LF and checked out as LF on every platform. Several scripts
+# compare generated text against the files they read (docs/app-preview.html, the
+# .po tables, the workflows), and a Windows checkout that handed them CRLF made
+# `npm run check` fail for a reason that had nothing to do with the change.
+* text=auto eol=lf
+
+# Pictures and packages are not text: never convert them, and do not try to show
+# them as diffs.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary
+*.zip binary
+*.zab binary
+*.zpk binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
