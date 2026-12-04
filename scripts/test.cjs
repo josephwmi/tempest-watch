@@ -2246,6 +2246,21 @@ test('package: the verifier rejects a package that drifts from app.json', () => 
   assert.ok(v.checkInnerApp(noCard, expected).some((p) => p.indexOf('shortcut card') !== -1))
 })
 
+test('package: the page bundle is refused when it asks the wrong i18n module', () => {
+  const v = require('./verify-build.cjs')
+  // What a compiled page module carries: the module it imports and the name it
+  // binds the translation call to.
+  const good = Buffer.from('page/index.js\0@zos/i18n\0getText\0supportText\0', 'utf8')
+  assert.deepEqual(v.checkPageI18n(good, 'page'), [])
+  // The settings page's module: gettext, which resolves to nothing on a watch.
+  const wrong = Buffer.from('page/index.js\0@zos/i18n\0getText\0gettext\0supportText\0', 'utf8')
+  const problems = v.checkPageI18n(wrong, 'page')
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /gettext/)
+  const noModule = Buffer.from('page/index.js\0getText\0', 'utf8')
+  assert.ok(v.checkPageI18n(noModule, 'page').some((p) => p.indexOf('@zos/i18n') !== -1))
+})
+
 test('package: the README describes the last verified build', () => {
   const v = require('./verify-build.cjs')
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8')

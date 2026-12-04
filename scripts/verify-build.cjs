@@ -112,6 +112,44 @@ function checkInnerApp(app, expected) {
   return problems
 }
 
+// The names a compiled module carries: its imported bindings and literals. Zeus
+// writes them as separate runs, so a whole run is a name and a substring of a
+// longer one never matches.
+function identifiers(bytes) {
+  const found = []
+  let run = ''
+  for (const byte of bytes) {
+    if (byte >= 32 && byte < 127) {
+      run += String.fromCharCode(byte)
+    } else {
+      if (run.length >= 3) found.push(run)
+      run = ''
+    }
+  }
+  if (run.length >= 3) found.push(run)
+  return found
+}
+
+// A page asks its own translation file through getText from '@zos/i18n'. The
+// settings page's gettext from the bare 'i18n' module resolves to nothing on a
+// watch, so every label drawn from it is the word "undefined": 2.9.3 shipped
+// that, and only a wearer could see it. The compiled page module keeps the name
+// of the binding it imported, so `gettext` inside a page bundle is that mistake.
+function checkPageI18n(bytes, where) {
+  const names = identifiers(bytes)
+  const problems = []
+  if (names.indexOf('@zos/i18n') === -1) {
+    problems.push(where + ' does not import @zos/i18n, so no page string can be translated')
+  }
+  if (names.indexOf('getText') === -1) {
+    problems.push(where + ' never asks getText, so no page string can be translated')
+  }
+  if (names.indexOf('gettext') !== -1) {
+    problems.push(where + " asks gettext, the settings page's module, instead of @zos/i18n's getText")
+  }
+  return problems
+}
+
 // What README.md says the last verified build wrote: "12 per-device packages:
 // round 360, 416, ... and square 320 x 380, ...". verify() compares that
 // sentence with the archive it opened, so a build that adds or drops a watch
@@ -186,6 +224,18 @@ function packageJson(zpkPath) {
   return app
 }
 
+// The compiled page module inside a device package, or null when the package
+// carries none: its strings are what the watch draws, so they are read here.
+function pageBundle(zpkPath, pagePath, dir) {
+  if (entries(zpkPath).indexOf('device.zip') === -1) return null
+  const inner = path.join(dir, 'device.zip')
+  fs.writeFileSync(inner, member(zpkPath, 'device.zip'))
+  const name = pagePath + '.bin'
+  const bytes = entries(inner).indexOf(name) === -1 ? null : member(inner, name)
+  fs.rmSync(inner, { force: true })
+  return bytes
+}
+
 function verify(filePath) {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   const expected = expectedFrom(appJson)
@@ -227,6 +277,15 @@ function verify(filePath) {
       checkInnerApp(packageJson(zpkPath), expected).forEach((p) =>
         problems.push(entry.name + ': ' + p)
       )
+      // The page's own strings are part of the package, not of the sources: a
+      // page that asked the wrong translation module shipped every label as the
+      // word "undefined" and every other check stayed green.
+      const page = pageBundle(zpkPath, expected.page, dir)
+      if (page === null) {
+        problems.push(entry.name + ': the page bundle is missing')
+      } else {
+        checkPageI18n(page, entry.name + ' page').forEach((p) => problems.push(p))
+      }
     })
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -265,10 +324,10 @@ function main() {
   }
   console.log(
     path.basename(file) + ': ' + result.packages + ' device packages carry the app.json version, ' +
-    'app id, permissions and module paths'
+    'app id, permissions, module paths and the @zos/i18n page strings'
   )
 }
 
-module.exports = { expectedFrom, checkManifest, checkInnerApp, statedBuild, buildProblems }
+module.exports = { expectedFrom, checkManifest, checkInnerApp, checkPageI18n, statedBuild, buildProblems }
 
 if (require.main === module) main()
