@@ -16,10 +16,10 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@zeppos/device-types": "^3.0.0"
+    "@zeppos/device-types": "^4.0.0"
   },
   "dependencies": {
-    "@zeppos/zeus-cli": "^1.10.2",
+    "@zeppos/zeus-cli": "^1.10.3",
     "@zeppos/zml": "^0.0.43",
     "qrcode": "^1.5.4"
   }
