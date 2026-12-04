@@ -97,7 +97,8 @@ jobs:
 
       # The tests read the tree; this opens the .zab and checks that every
       # device package inside it carries the version, app id, permissions and
-      # module paths app.json declares.
+      # module paths app.json declares, and that the page it ships asks
+      # @zos/i18n for its strings instead of the settings page's gettext.
       - name: Verify the built package
         if: steps.version.outputs.exists != 'true'
         run: node scripts/verify-build.cjs
