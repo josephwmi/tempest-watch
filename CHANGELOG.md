@@ -3,6 +3,16 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.4
+
+- Every word above the numbers shows on a watch again: Feels, Gust, Dew point,
+  UV, Rain today, Solar and the condition word were "undefined" because the
+  page asked the settings page's translation module instead of its own file. It
+  now asks `@zos/i18n` for the page's own `page/i18n` strings, as Zepp OS
+  documents.
+- The line above the numbers says Tempest until a reading names the station,
+  never "undefined", and every text widget starts with an empty string.
+
 ## 2.9.3
 
 - The line above the numbers no longer draws the word "undefined" on a watch: it
