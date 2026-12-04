@@ -1,6 +1,6 @@
 {
   "name": "tempest-watch",
-  "version": "2.9.2",
+  "version": "2.9.3",
   "description": "Tempest personal weather station for Zepp OS (Amazfit) watches",
   "main": "app.js",
   "scripts": {

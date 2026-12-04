@@ -3,6 +3,13 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.9.3
+
+- The line above the numbers no longer draws the word "undefined" on a watch: it
+  says Tempest until the first reading names the station.
+- The settings page, the README and the install guides say where the Station ID
+  lives: tempestwx.com › Settings › Stations › (click your station) › Status.
+
 ## 2.9.2
 
 - The release doctor names the login remedy that fits where it runs: under
