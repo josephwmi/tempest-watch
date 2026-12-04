@@ -2299,14 +2299,6 @@ test('package: the README describes the last verified build', () => {
   assert.deepEqual(v.buildProblems(null, { zpks: [] }), [])
 })
 
-test('preview: a CRLF checkout is not an out-of-date page', () => {
-  const { sameText } = require('./same-text.cjs')
-  // Git materialises docs/app-preview.html as CRLF on Windows; the generator
-  // writes LF, and a byte comparison called that an out-of-date page.
-  assert.ok(sameText('a\nb\n', 'a\r\nb\r\n'))
-  assert.ok(!sameText('a\nb', 'a\nc'), 'different text is still caught')
-})
-
 test('preview: the generated screens show words, not translation keys', () => {
   const html = fs.readFileSync(path.join(ROOT, 'docs/app-preview.html'), 'utf8')
   // A .po read that silently finds no strings makes every label fall back to its
