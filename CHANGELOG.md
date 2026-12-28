@@ -3,6 +3,24 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.10.0
+
+- The watch starts the weather and config requests together and paints the last
+  saved screen at once. The forecast loads only when its screen opens, and
+  duplicate storage writes and widget updates are skipped.
+- The shortcut card shows the feels-like temperature and condition word with the
+  current temperature and age.
+- The forecast screen shows the next three hours.
+- A new station page lists the stations the token can read. Tap one to switch.
+  Errors and slow replies show a message under the list and time out cleanly.
+- Lightning in the last hour adds an amber "Lightning nearby" line. A new alert
+  gives one short vibration.
+- The watch page and phone settings ship in Spanish, German, French and Brazilian
+  Portuguese.
+- A late reading or forecast reply can no longer overwrite a newer station or
+  unit choice, the saved screen no longer keeps the token, and the first resume
+  keeps the startup request timeout armed.
+
 ## 2.9.7
 
 - The checks no longer depend on your line endings: text files are checked out
