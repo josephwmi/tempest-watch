@@ -1,0 +1,83 @@
+msgid "title"
+msgstr "Station météo Tempest"
+
+msgid "intro"
+msgstr "Saisissez l'identifiant de la station et un jeton d'accès personnel pour votre propre Tempest. Les deux sont requis. L'application montre la température, l'humidité, le vent, la pression et la pluie directement depuis votre jardin."
+
+msgid "stationId"
+msgstr "ID de station"
+
+msgid "token"
+msgstr "Jeton d'accès personnel (requis)"
+
+msgid "listStations"
+msgstr "Lister mes stations"
+
+msgid "pickStation"
+msgstr "Station"
+
+msgid "stationsAsking"
+msgstr "Recherche de vos stations. Si rien n'apparaît, ouvrez Tempest sur la montre."
+
+msgid "pickStationHint"
+msgstr "Choisissez une station ci-dessus ou saisissez son ID."
+
+msgid "oneStation"
+msgstr "Ce jeton peut lire une station."
+
+msgid "whereToFind"
+msgstr "Trouvez l'ID sur tempestwx.com › Settings › Stations › (cliquez sur votre station) › Status › \"Station ID\". Créez le jeton sur tempestwx.com › Settings › Data Authorizations › Create Token. Tempest refuse chaque requête sans jeton."
+
+msgid "units"
+msgstr "Unités"
+
+msgid "unitsImperial"
+msgstr "Impérial (F, mph, inHg, in)"
+
+msgid "unitsMetric"
+msgstr "Métrique (C, km/h, hPa, mm)"
+
+msgid "autoRefresh"
+msgstr "Actualiser lorsque l'app est ouverte"
+
+msgid "autoOn"
+msgstr "Activé (toutes les 5 minutes)"
+
+msgid "autoOff"
+msgstr "Désactivé (bouton actualiser uniquement)"
+
+msgid "autoHint"
+msgstr "Quand activé, la montre récupère une nouvelle mesure toutes les cinq minutes tant que Tempest est ouvert. Désactivez-le pour économiser la batterie et actualisez avec le bouton central."
+
+msgid "savedStation"
+msgstr "Enregistré. ID de station :"
+
+msgid "notSetYet"
+msgstr "Aucune station enregistrée."
+
+msgid "test"
+msgstr "Tester la connexion"
+
+msgid "enterIdFirst"
+msgstr "Saisissez d'abord un ID de station."
+
+msgid "enterTokenFirst"
+msgstr "Saisissez d'abord votre jeton d'accès personnel. Tempest en a besoin pour chaque requête."
+
+msgid "tokenMissing"
+msgstr "(jeton d'accès encore manquant)"
+
+msgid "howToRead"
+msgstr "Sur la montre : le grand nombre est la température actuelle. Utilisez < et > pour voir le vent, l'air (humidité, point de rosée, pression), soleil/pluie, lever/coucher du soleil, la prévision avec les prochaines heures et vos stations. Le bouton central recharge."
+
+msgid "swipeHint"
+msgstr "Tirez vers le bas dans l'app de la montre pour actualiser, ou rouvrez l'app."
+
+msgid "errNoAnswer"
+msgstr "Aucune réponse du service de l'app sur le téléphone. Vérifiez que la montre est connectée à l'app Zepp, puis touchez de nouveau Tester."
+
+msgid "checkingOnWatch"
+msgstr "Vérification… ouvrez maintenant Tempest sur votre montre. Le résultat apparaît ici en quelques secondes."
+
+msgid "checkingShort"
+msgstr "En attente de la montre…"

@@ -5,6 +5,7 @@
 // tap here opens the app.
 import { createWidget, widget, prop, align, text_style, getAppWidgetSize } from '@zos/ui'
 import { push } from '@zos/router'
+import { getText } from '@zos/i18n'
 import { log as Logger } from '@zos/utils'
 
 import { readLastReading } from '../utils/watchstore'
@@ -18,7 +19,7 @@ const COLOR_DIM = 0x8a94a6
 const COLOR_WARN = 0xffb74d
 
 AppWidget({
-  state: { big: null, small: null },
+  state: { big: null, feels: null, small: null },
 
   onInit() {
     logger.log('card onInit')
@@ -46,23 +47,35 @@ AppWidget({
 
       this.state.big = createWidget(widget.TEXT, {
         x: 0,
-        y: Math.round(h * 0.18),
+        y: Math.round(h * 0.12),
         w: w,
-        h: Math.round(h * 0.40),
+        h: Math.round(h * 0.32),
         color: COLOR_TEXT,
-        text_size: Math.max(24, Math.round(h * 0.34)),
+        text_size: Math.max(22, Math.round(h * 0.30)),
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
         text_style: text_style.NONE,
         text: '--'
       })
+      this.state.feels = createWidget(widget.TEXT, {
+        x: 0,
+        y: Math.round(h * 0.44),
+        w: w,
+        h: Math.round(h * 0.16),
+        color: COLOR_DIM,
+        text_size: Math.max(11, Math.round(h * 0.12)),
+        align_h: align.CENTER_H,
+        align_v: align.CENTER_V,
+        text_style: text_style.NONE,
+        text: ''
+      })
       this.state.small = createWidget(widget.TEXT, {
         x: 0,
-        y: Math.round(h * 0.58),
+        y: Math.round(h * 0.60),
         w: w,
-        h: Math.round(h * 0.18),
+        h: Math.round(h * 0.16),
         color: COLOR_DIM,
-        text_size: Math.max(12, Math.round(h * 0.12)),
+        text_size: Math.max(11, Math.round(h * 0.11)),
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
         text_style: text_style.NONE,
@@ -80,8 +93,9 @@ AppWidget({
 
   refresh() {
     try {
-      const lines = readingLines(readLastReading(), Date.now())
+      const lines = readingLines(readLastReading(), Date.now(), undefined, { t: getText })
       if (this.state.big) this.state.big.setProperty(prop.TEXT, lines.big)
+      if (this.state.feels) this.state.feels.setProperty(prop.TEXT, lines.feels)
       if (!this.state.small) return
       this.state.small.setProperty(prop.TEXT, lines.small)
       this.state.small.setProperty(prop.COLOR, lines.stale ? COLOR_WARN : COLOR_DIM)
@@ -99,5 +113,6 @@ AppWidget({
   },
 
   onPause() {},
+
   onDestroy() {}
 })

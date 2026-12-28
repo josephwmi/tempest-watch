@@ -1,0 +1,163 @@
+msgid "tempest"
+msgstr "Tempest"
+
+# Status and error text. `\n` starts a new line on the watch.
+
+msgid "fetching"
+msgstr "Obteniendo datos de Tempest..."
+
+msgid "noStationHelp"
+msgstr "No hay estación configurada.\nAbre Zepp > Perfil > Tempest\ne introduce el ID de tu estación."
+
+msgid "noTokenHelp"
+msgstr "No hay token de acceso.\nAbre Zepp > Perfil > Tempest\ne introduce tu token."
+
+msgid "authHelp"
+msgstr "Tempest rechazó el token.\nCompruébalo en los ajustes de la app."
+
+msgid "badStationHelp"
+msgstr "No se encontró ese ID de estación.\nCompruébalo en los ajustes de la app."
+
+msgid "badDataHelp"
+msgstr "La estación no envió ninguna lectura.\n¿El Tempest está encendido?"
+
+msgid "timeoutHelp"
+msgstr "Tempest no respondió a tiempo.\nLa conexión del teléfono es lenta."
+
+msgid "unreachable"
+msgstr "No se pudo contactar con Tempest."
+
+msgid "noReading"
+msgstr "Aún no hay lectura.\nPulsa el botón de actualizar para obtenerla."
+
+msgid "retry"
+msgstr "Reintentar"
+
+# Page 1: temperature
+
+msgid "feels"
+msgstr "Sensación"
+
+# Page 2: wind
+
+msgid "gust"
+msgstr "Racha"
+
+# Page 3: air
+
+msgid "dewPoint"
+msgstr "Punto de rocío"
+
+msgid "trendRising"
+msgstr "Subiendo"
+
+msgid "trendFalling"
+msgstr "Bajando"
+
+msgid "trendSteady"
+msgstr "Estable"
+
+# Page 4: sun and rain
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "Lluvia hoy"
+
+msgid "lightning"
+msgstr "Rayos"
+
+msgid "lastHour"
+msgstr "en la última hora"
+
+msgid "lastStrike"
+msgstr "Último rayo"
+
+msgid "solar"
+msgstr "Solar"
+
+# Page 8 is the support screen.
+
+# Page 5: sunrise and sunset
+
+msgid "sunset"
+msgstr "Atardecer"
+
+msgid "daylight"
+msgstr "Luz de día"
+
+# Page 6: forecast
+
+msgid "today"
+msgstr "Hoy"
+
+msgid "tomorrow"
+msgstr "Mañana"
+
+msgid "noForecast"
+msgstr "Aún no hay pronóstico."
+
+msgid "tapRefresh"
+msgstr "Pulsa actualizar para obtenerlo."
+
+# The line above the numbers
+
+msgid "stationFallback"
+msgstr "Estación"
+
+msgid "stale"
+msgstr "Desactualizado"
+
+msgid "lastRefreshFailed"
+msgstr "Falló la última actualización"
+
+msgid "conditionThunderstorm"
+msgstr "Tormenta"
+
+msgid "conditionRaining"
+msgstr "Lloviendo"
+
+msgid "conditionDaylight"
+msgstr "De día"
+
+msgid "conditionDuskDawn"
+msgstr "Crepúsculo / alba"
+
+msgid "conditionNight"
+msgstr "Noche"
+
+msgid "comfortStayIn"
+msgstr "Quédate en casa"
+
+msgid "comfortExtreme"
+msgstr "Extremo"
+
+msgid "comfortMuggy"
+msgstr "Bochornoso"
+
+msgid "comfortBitterWind"
+msgstr "Viento helado"
+
+msgid "comfortPleasant"
+msgstr "Agradable"
+
+msgid "comfortChilly"
+msgstr "Fresco"
+
+msgid "comfortMild"
+msgstr "Templado"
+
+msgid "lightningAlert"
+msgstr "Rayos cerca"
+
+msgid "stationsLoading"
+msgstr "Cargando estaciones..."
+
+msgid "noStations"
+msgstr "No se encontraron estaciones para este token."
+
+# Last page. Shown exactly as written; the "$" is literal.
+
+msgid "supportText"
+msgstr "¡Gracias por descargar esta app! Para donar: CashApp: $JosephWMI"

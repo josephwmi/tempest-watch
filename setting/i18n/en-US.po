@@ -68,7 +68,7 @@ msgid "tokenMissing"
 msgstr "(access token still missing)"
 
 msgid "howToRead"
-msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure), sun/rain, sunrise/sunset and the forecast. The middle button fetches again."
+msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure), sun/rain, sunrise/sunset, the forecast with the next hours, and your stations. The middle button fetches again."
 
 msgid "swipeHint"
 msgstr "Pull down on the watch app to refresh, or open the app again."

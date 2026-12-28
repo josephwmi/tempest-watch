@@ -38,14 +38,21 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
   refetches every five minutes, and the "2m ago" line keeps counting up while the
   reading is on screen instead of freezing at the moment it arrived.
 - The daily forecast comes from Tempest's `better_forecast` endpoint, cached for
-  half an hour and shown on its own screen.
+  half an hour and shown on its own screen. The watch asks for it when a screen
+  that needs it opens, not on every reading refresh.
+- The watch keeps the last full screen in local storage and paints it at once,
+  then refreshes. Config and weather requests start together on launch.
+- Lightning in the last hour adds an amber "Lightning nearby" line under the dots,
+  with one short vibration when it is a new alert.
+- The watch page and phone settings ship in English, Spanish, German, French and
+  Brazilian Portuguese.
 - Errors are shown as words on the watch: no station set, no token set, token rejected, station
   not found, no reading, no connection.
 
 ## Screens on the watch
 
 Swipe left/right, tap `<` / `>`, press the up/down keys or turn the crown to page
-through seven screens; the dots at the bottom show which one you are on. A right
+through eight screens; the dots at the bottom show which one you are on. A right
 swipe on the first page closes the app, the way a back swipe does everywhere else
 in Zepp OS.
 
@@ -56,8 +63,9 @@ in Zepp OS.
 | 3 Air | humidity | dew point, pressure + trend arrow |
 | 4 Sun & rain | UV index | rain today (+ last hour), lightning count/distance or solar |
 | 5 Sunrise & sunset | sunrise | sunset, and how much daylight the day has |
-| 6 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low |
-| 7 Support | the thank-you note | |
+| 6 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low, then the next three hours |
+| 7 Stations | your account's stations | tap a station to switch; the current one is marked |
+| 8 Support | the thank-you note | |
 
 | Round watch | Square watch |
 |:---:|:---:|
@@ -81,7 +89,7 @@ station rather than a shifted pair.
 (`page/metrics.js`) by `python3 scripts/make-screenshots.py`. The watch draws the
 text in its own font.)*
 
-The seven screens in `docs/app-preview.html` are written by `npm run preview`
+The eight screens in `docs/app-preview.html` are written by `npm run preview`
 (`scripts/make-preview.cjs`) from `page/content.js` and `utils/format.js`, so the
 numbers and words on that page are what the watch would show for its sample
 payload; edit the screen words there, never by hand. `npm run check` fails when
@@ -89,9 +97,10 @@ they no longer match.
 
 ## Shortcut card
 
-The card on the negative screen (`app-widget/index.js`) shows the last temperature
-and how long ago it arrived, turning the age amber once the reading is more than
-fifteen minutes old; tapping anywhere on the card opens the app.
+The card on the negative screen (`app-widget/index.js`) shows the last temperature,
+the feels-like temperature, the condition word and how long ago it arrived,
+turning the age amber once the reading is more than fifteen minutes old; tapping
+anywhere on the card opens the app.
 
 A card has no connection of its own, so it draws the watch app's saved last
 reading rather than fetching one: after every successful update the page stores a
@@ -315,4 +324,4 @@ cancellation, so a second run waits, re-checks, and skips if the first published
 
 ## Support screen
 
-The sixth and last screen is a static thank-you that reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.
+The eighth and last screen is a static thank-you. In English it reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". The other languages show the same thank-you translated. Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.

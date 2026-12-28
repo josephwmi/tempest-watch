@@ -4,7 +4,7 @@
 // exactly what each screen would show.
 import { comfortLabel, conditionLabel, formatAge } from '../utils/format'
 
-export const PAGES = 7
+export const PAGES = 8
 
 export const PAGE = {
   TEMP: 0,
@@ -13,18 +13,22 @@ export const PAGE = {
   SUNRAIN: 3,
   SUNTIMES: 4,
   FORECAST: 5,
-  SUPPORT: 6
+  STATIONS: 6,
+  SUPPORT: 7
 }
 
-// Which widgets each page shows. Pages 1-4 share one three-row stack. This is
-// the only list: PAGE_WIDGETS below is derived from it.
+// Which widgets each page shows. Pages 1-4 share one three-row stack; the
+// forecast adds the next-hours line, and the station page draws its own
+// tappable buttons instead of text widgets. This is the only list:
+// PAGE_WIDGETS below is derived from it.
 const WIDGETS = [
   ['temp', 'feels'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
-  ['big', 'mid', 'small'],
+  ['big', 'mid', 'small', 'hourly'],
+  [],
   ['supTitle', 'supBody']
 ]
 
@@ -162,6 +166,28 @@ function precipSuffix(day) {
   return SEP + day.precip + '%'
 }
 
+// "16:00 27\u00b0  \u00b7  17:00 26\u00b0  \u00b7  18:00 24\u00b0": the next three hours in
+// the station's own clock. Hours already past are dropped when the watch clock
+// is known, so a cached forecast does not name a time that has gone.
+function hourlyText(forecast, opts) {
+  const hours = forecast && Array.isArray(forecast.hours) ? forecast.hours : []
+  const days = forecast && Array.isArray(forecast.days) ? forecast.days : []
+  const anchor = days[0] && days[0].start
+  const nowSec = opts && opts.nowMs ? opts.nowMs / 1000 : null
+  const upcoming = hours
+    .filter((hour) => {
+      if (!hour || hour.temp === null || hour.temp === undefined) return false
+      return nowSec === null || !hour.time || hour.time >= nowSec
+    })
+    .slice(0, 3)
+  return upcoming
+    .map((hour) => {
+      const clock = anchor && hour.time ? stationClock(hour.time, anchor) : ''
+      return (clock ? clock + ' ' : '') + Math.round(hour.temp) + '\u00b0'
+    })
+    .join(SEP)
+}
+
 // "Today" is only true while the station's own day is still running. A watch in
 // another timezone can be a day off, and then the label is left out rather than
 // lying about which day the numbers belong to.
@@ -181,6 +207,16 @@ function dayIsTomorrow(day, first, opts) {
   return Math.round((day.start - first.start) / 86400) === 1
 }
 
+// The two header lines, without building the rest of a page: the age tick only
+// needs these and must not recompute the forecast hours every 30 seconds.
+export function describeHeader(vm, opts) {
+  if (!vm) return {}
+  return {
+    title: titleText(opts, vm),
+    cond: headerText(vm, opts)
+  }
+}
+
 // Text for one page. Returns only the fields that page draws: `title` and
 // `cond` always, then `temp`/`feels` or `big`/`mid`/`small`.
 export function describePage(page, vm, opts) {
@@ -188,8 +224,9 @@ export function describePage(page, vm, opts) {
   const out = {}
   if (!vm) return out
 
-  out.title = titleText(opts, vm)
-  out.cond = headerText(vm, opts)
+  const head = describeHeader(vm, opts)
+  out.title = head.title
+  out.cond = head.cond
 
   switch (page) {
     case PAGE.TEMP: {
@@ -254,6 +291,7 @@ export function describePage(page, vm, opts) {
         out.big = '--'
         out.mid = t('noForecast')
         out.small = t('tapRefresh')
+        out.hourly = ''
         break
       }
       const unit = (opts && opts.forecast && opts.forecast.tempUnit) || ''
@@ -266,6 +304,7 @@ export function describePage(page, vm, opts) {
       out.small = next
         ? (dayIsTomorrow(next, today, opts) ? t('tomorrow') + ' ' : '') + rangeText(next) + precipSuffix(next)
         : ''
+      out.hourly = hourlyText(opts && opts.forecast, opts)
       break
     }
     default:

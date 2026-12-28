@@ -1,0 +1,83 @@
+msgid "title"
+msgstr "Estação meteorológica Tempest"
+
+msgid "intro"
+msgstr "Insira o ID da estação e um token de acesso pessoal para o seu próprio Tempest. Ambos são obrigatórios. O app do relógio mostra temperatura, umidade, vento, pressão e chuva direto do seu quintal."
+
+msgid "stationId"
+msgstr "ID da estação"
+
+msgid "token"
+msgstr "Token de acesso pessoal (obrigatório)"
+
+msgid "listStations"
+msgstr "Listar minhas estações"
+
+msgid "pickStation"
+msgstr "Estação"
+
+msgid "stationsAsking"
+msgstr "Procurando suas estações. Se nada aparecer, abra o Tempest no relógio."
+
+msgid "pickStationHint"
+msgstr "Escolha uma estação acima ou digite o ID."
+
+msgid "oneStation"
+msgstr "Este token pode ler uma estação."
+
+msgid "whereToFind"
+msgstr "Encontre o ID em tempestwx.com › Settings › Stations › (clique na sua estação) › Status › \"Station ID\". Crie o token em tempestwx.com › Settings › Data Authorizations › Create Token. O Tempest recusa toda solicitação sem token."
+
+msgid "units"
+msgstr "Unidades"
+
+msgid "unitsImperial"
+msgstr "Imperial (F, mph, inHg, in)"
+
+msgid "unitsMetric"
+msgstr "Métrico (C, km/h, hPa, mm)"
+
+msgid "autoRefresh"
+msgstr "Atualizar enquanto aberto"
+
+msgid "autoOn"
+msgstr "Ligado (a cada 5 minutos)"
+
+msgid "autoOff"
+msgstr "Desligado (apenas botão atualizar)"
+
+msgid "autoHint"
+msgstr "Quando ligado, o relógio busca uma nova leitura a cada cinco minutos enquanto o Tempest está aberto. Desligue para economizar bateria e atualize com o botão central."
+
+msgid "savedStation"
+msgstr "Salvo. ID da estação:"
+
+msgid "notSetYet"
+msgstr "Nenhuma estação salva ainda."
+
+msgid "test"
+msgstr "Testar conexão"
+
+msgid "enterIdFirst"
+msgstr "Insira primeiro um ID de estação."
+
+msgid "enterTokenFirst"
+msgstr "Insira primeiro seu token de acesso pessoal. O Tempest precisa dele em cada solicitação."
+
+msgid "tokenMissing"
+msgstr "(token de acesso ainda ausente)"
+
+msgid "howToRead"
+msgstr "No relógio: o número grande é a temperatura atual. Use < e > para ver vento, ar (umidade, ponto de orvalho, pressão), sol/chuva, nascer/pôr do sol, a previsão com as próximas horas e suas estações. O botão central busca novamente."
+
+msgid "swipeHint"
+msgstr "Deslize para baixo no app do relógio para atualizar ou abra o app novamente."
+
+msgid "errNoAnswer"
+msgstr "Sem resposta do serviço do app no telefone. Verifique se o relógio está conectado ao app Zepp e toque em Testar novamente."
+
+msgid "checkingOnWatch"
+msgstr "Verificando… agora abra o Tempest no seu relógio. O resultado aparece aqui em alguns segundos."
+
+msgid "checkingShort"
+msgstr "Aguardando o relógio…"

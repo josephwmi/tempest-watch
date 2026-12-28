@@ -228,7 +228,7 @@ function cachedFetch(res, opts, force) {
       res(null, { ok: false, error: result.error, message: result.message, config: cfg, stale: stale })
       return
     }
-    const view = opts.map(result.payload, cfg)
+    const view = opts.map(result.payload, cfg, Date.now())
     if (!view) {
       res(null, { ok: false, error: ERR.BAD_DATA, message: opts.emptyMessage, config: cfg })
       return
@@ -349,8 +349,23 @@ function getPendingTest(res, service) {
   )
 }
 
+// Check whether a one-off request is waiting without consuming it: the watch
+// still calls GET_PENDING_TEST / GET_PENDING_STATIONS to answer and clear it.
+function hasPendingTest() {
+  return isRequest(parse(settingsLib.getItem(PENDING_KEY)))
+}
+
+function hasPendingStations() {
+  return isStationsRequest(parse(settingsLib.getItem(STATIONS_REQUEST_KEY)))
+}
+
 function getConfig(res) {
-  res(null, { config: readConfig() })
+  const cfg = readConfig()
+  res(null, {
+    config: cfg,
+    pendingTest: hasPendingTest(),
+    pendingStations: hasPendingStations()
+  })
 }
 
 // Every station this token can read, for the picker on the settings page. Only
@@ -373,6 +388,25 @@ function listStations(res) {
     }
     res(null, { ok: true, stations: stations })
   })
+}
+
+// The watch station page changes the active station. It writes the same setting
+// the phone settings page uses, so both sides see one config.
+function setStation(res, params) {
+  const cfg = readConfig()
+  if (!hasToken(cfg)) {
+    res(null, { ok: false, error: ERR.NO_TOKEN, message: 'Set your Tempest access token in the Zepp app' })
+    return
+  }
+  const next = normalizeConfig(Object.assign({}, cfg, {
+    stationId: extractStationId(params && params.stationId)
+  }))
+  if (!isConfigured(next)) {
+    res(null, { ok: false, error: ERR.NO_STATION, message: 'Choose a station first' })
+    return
+  }
+  writeStore(SETTINGS_KEY, next)
+  res(null, { ok: true, config: next })
 }
 
 // The last reading a page drew, and the station list request, use the same
@@ -426,6 +460,8 @@ AppSideService(
         getPendingTest(res, this)
       } else if (req.method === 'LIST_STATIONS') {
         listStations(res)
+      } else if (req.method === 'SET_STATION') {
+        setStation(res, req.params)
       } else if (req.method === 'GET_PENDING_STATIONS') {
         getPendingStations(res)
       } else {

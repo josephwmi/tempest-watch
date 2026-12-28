@@ -74,6 +74,46 @@
           }
         ]
       }
+    },
+    "es-ES": {
+      "appName": "Tempest",
+      "app-widget": {
+        "widgets": [
+          {
+            "name": "Tempest"
+          }
+        ]
+      }
+    },
+    "de-DE": {
+      "appName": "Tempest",
+      "app-widget": {
+        "widgets": [
+          {
+            "name": "Tempest"
+          }
+        ]
+      }
+    },
+    "fr-FR": {
+      "appName": "Tempest",
+      "app-widget": {
+        "widgets": [
+          {
+            "name": "Tempest"
+          }
+        ]
+      }
+    },
+    "pt-BR": {
+      "appName": "Tempest",
+      "app-widget": {
+        "widgets": [
+          {
+            "name": "Tempest"
+          }
+        ]
+      }
     }
   },
   "defaultLanguage": "en-US"

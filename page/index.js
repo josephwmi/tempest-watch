@@ -8,13 +8,29 @@ import {
   onDigitalCrown, offDigitalCrown, KEY_HOME
 } from '@zos/interaction'
 import { getText } from '@zos/i18n'
+import { Vibrator, VIBRATOR_SCENE_SHORT_LIGHT } from '@zos/sensor'
 
-import { AUTO_REFRESH_MS, ERR, STALE_AFTER_S, isConfigured, normalizeConfig } from '../utils/constants'
-import { readLastReading, saveLastReading } from '../utils/watchstore'
-import { trendsBetween } from '../utils/lastreading'
+import {
+  AUTO_REFRESH_MS,
+  ERR,
+  FORECAST_TTL_MS,
+  STALE_AFTER_S,
+  STATIONS_TTL_MS,
+  isConfigured,
+  normalizeConfig
+} from '../utils/constants'
+import {
+  readLastReading,
+  saveLastReading,
+  clearLastReading,
+  saveCachedView,
+  readCachedView,
+  clearCachedView
+} from '../utils/watchstore'
+import { SNAPSHOT_VERSION, trendsBetween } from '../utils/lastreading'
 
-import { PAGE, PAGES, describePage, pageWidgets, PAGE_WIDGETS } from './content'
-import { computeLayout, dotX } from './metrics'
+import { PAGE, PAGES, describeHeader, describePage, pageWidgets, PAGE_WIDGETS } from './content'
+import { computeLayout, dotX, stationRow } from './metrics'
 
 const logger = Logger.getLogger('tempest-page')
 
@@ -44,6 +60,35 @@ const REQUEST_TIMEOUT_MS = 15000
 // skip screens and a fast flick still moves one page at a time.
 const CROWN_STEP_DEGREES = 24
 
+let vibrator = null
+
+function vibrateOnce() {
+  try {
+    if (!vibrator) vibrator = new Vibrator()
+    vibrator.start({ mode: VIBRATOR_SCENE_SHORT_LIGHT })
+  } catch (e) {
+    logger.log('vibration unavailable: ' + e)
+  }
+}
+
+function hasLightningAlert(view) {
+  return !!(view && view.strikesLastHour > 0)
+}
+
+// A new alert is a storm the card did not already show, or a newer strike in
+// the same storm. The cached snapshot is what the card last drew, so reopening
+// the app on the same reading does not buzz again.
+function isNewLightningAlert(prev, next) {
+  if (!hasLightningAlert(next)) return false
+  if (!prev || prev.v !== SNAPSHOT_VERSION) return true
+  if (prev.stationId && next.stationId && prev.stationId !== next.stationId) return true
+  if (!prev.strikesLastHour) return true
+  const nextEpoch = Number(next.lastStrikeEpoch) || 0
+  const prevEpoch = Number(prev.lastStrikeEpoch) || 0
+  if (nextEpoch && prevEpoch && nextEpoch > prevEpoch) return true
+  return Number(next.strikesLastHour) > Number(prev.strikesLastHour)
+}
+
 function label(opts) {
   return hmUI.createWidget(hmUI.widget.TEXT, Object.assign({
     color: COLOR_TEXT,
@@ -58,10 +103,23 @@ function label(opts) {
   }, opts))
 }
 
-function setText(widget, text) {
+function setText(widget, text, cache, key) {
   if (!widget) return
   const value = text === null || text === undefined ? '--' : String(text)
+  if (cache && key !== undefined) {
+    if (cache[key] === value) return
+    cache[key] = value
+  }
   widget.setProperty(hmUI.prop.TEXT, value)
+}
+
+function setProp(widget, prop, value, cache, key) {
+  if (!widget) return
+  if (cache && key !== undefined) {
+    if (cache[key] === value) return
+    cache[key] = value
+  }
+  widget.setProperty(prop, value)
 }
 
 function makeButton(text, r, font, onTap) {
@@ -85,6 +143,14 @@ Page(
     state: {
       view: null,
       forecast: null,
+      forecastAt: 0,
+      forecastLoading: false,
+      stations: [],
+      stationsAt: 0,
+      stationsLoading: false,
+      stationChanging: false,
+      stationsError: '',
+      stationsErrorText: '',
       config: null,
       error: null,
       errorText: '',
@@ -92,26 +158,51 @@ Page(
       page: 0,
       widgets: {},
       dots: [],
+      stationBtns: [],
+      paintCache: {},
       stale: false,
       // Arrows for the wind and pressure lines, from the reading before this one.
       trends: {},
+      // A newer request invalidates an older reply that lands late.
+      loadSeq: 0,
+      forecastSeq: 0,
+      stationsSeq: 0,
+      wasPaused: false,
       ageTimer: null,
       refreshTimer: null,
-      requestTimer: null
+      requestTimer: null,
+      stationsTimer: null
     },
 
     onInit() {
       logger.log('page onInit')
+      // The last screen drawn before the app closed is on watch storage: paint
+      // it at once, then let the fresh reading replace it.
+      const cached = readCachedView()
+      if (cached && cached.updatedAt) this.state.view = cached
+
+      // Start the reading now: the phone side reads its own config, so the
+      // watch does not need to wait for GET_CONFIG before asking for weather.
+      this.load(false)
+
       this.request({ method: 'GET_CONFIG', params: {} })
         .then((data) => {
-          this.state.config = normalizeConfig(data && data.config)
+          const config = normalizeConfig(data && data.config)
+          this.state.config = config
+          const view = this.state.view
+          if (view && (
+            !isConfigured(config) ||
+            (view.stationId && config.stationId !== view.stationId) ||
+            (view.units && config.units !== view.units)
+          )) {
+            this.state.view = null
+          }
           this.paintStatus()
-          if (isConfigured(this.state.config)) this.load(false)
-          this.collectPendingTest()
-          this.collectPendingStations()
+          if (data && data.pendingTest) this.collectPendingTest()
+          if (data && data.pendingStations) this.collectPendingStations()
         })
         .catch(() => {
-          this.state.config = normalizeConfig({})
+          if (!this.state.config) this.state.config = normalizeConfig({})
           this.paintStatus()
         })
     },
@@ -140,12 +231,20 @@ Page(
     },
 
     onResume() {
+      // The first resume follows onInit, which already started the reading and
+      // config requests. Leave that first load alone so its timeout stays armed.
+      if (!this.state.wasPaused) {
+        this.startTimers()
+        return
+      }
+      this.state.wasPaused = false
       // Come back from the Zepp app with a station ID filled in, or just reopen.
       // Anything still in flight when the app was backgrounded is abandoned: its
       // answer may never come, and `loading` would otherwise block every later
       // refresh until the app was relaunched.
       if (this.state.loading) {
         this.state.loading = false
+        this.state.loadSeq++
         this.clearRequestTimeout()
       }
       if (this.state.config && isConfigured(this.state.config)) this.load(false)
@@ -153,6 +252,7 @@ Page(
     },
 
     onPause() {
+      this.state.wasPaused = true
       // Nothing to refresh while the app is in the background.
       this.stopTimers()
     },
@@ -177,6 +277,8 @@ Page(
     },
 
     build() {
+      this.state.paintCache = {}
+      this.state.stationBtns = []
       hmUI.createWidget(hmUI.widget.FILL_RECT, {
         x: 0,
         y: 0,
@@ -192,17 +294,19 @@ Page(
       w.cond = text(L.cond, { color: COLOR_ACCENT })
 
       // Page 1 (temperature) has its own taller slot; pages 2-6 share three rows:
-      // a big number, an accent line, a dim line.
+      // a big number, an accent line, a dim line. The forecast adds an hourly row.
       w.temp = text(L.temp)
       w.feels = text(L.feels, { color: COLOR_DIM })
       w.big = text(L.big)
       w.mid = text(L.mid, { color: COLOR_ACCENT })
       w.small = text(L.small, { color: COLOR_DIM })
+      w.hourly = text(L.hourly, { color: COLOR_DIM })
 
       // Status block: takes the whole screen when there is no reading to show.
       w.status = text(L.status, { color: COLOR_TEXT, text_style: hmUI.text_style.WRAP })
 
-      // One dim line under the dots, for when a reading is on screen but old.
+      // One dim line under the dots, for a stale reading, a weather alert, or a
+      // message from the station page.
       w.note = text(L.note, { color: COLOR_WARN })
       w.note.setProperty(hmUI.prop.VISIBLE, false)
 
@@ -214,6 +318,27 @@ Page(
       // Last page (support): a thank-you, nothing to buy and nothing gated.
       w.supTitle = text(L.supTitle, { color: COLOR_TEXT })
       w.supBody = text(L.supBody, { color: COLOR_DIM, text_style: hmUI.text_style.WRAP })
+
+      // The station page draws up to five tappable rows. They stay hidden on
+      // every other page.
+      for (let i = 0; i < L.stations.count; i++) {
+        const r = stationRow(L, i)
+        const btn = hmUI.createWidget(hmUI.widget.BUTTON, {
+          x: r.x,
+          y: r.y,
+          w: r.w,
+          h: r.h,
+          radius: Math.floor(Math.min(r.w, r.h) / 2),
+          text: '',
+          text_size: L.stations.font,
+          color: COLOR_TEXT,
+          normal_color: COLOR_BTN,
+          press_color: COLOR_ACCENT,
+          click_func: () => this.selectStation(i)
+        })
+        btn.setProperty(hmUI.prop.VISIBLE, false)
+        this.state.stationBtns.push(btn)
+      }
 
       // Page dots
       for (let i = 0; i < PAGES; i++) {
@@ -324,8 +449,17 @@ Page(
     },
 
     // The age line and the auto refresh both only run while the page is visible.
+    // Do not clear request timers here: build() and the first onResume() follow
+    // onInit(), whose startup requests still need their timeouts.
     startTimers() {
-      this.stopTimers()
+      if (this.state.ageTimer) {
+        clearInterval(this.state.ageTimer)
+        this.state.ageTimer = null
+      }
+      if (this.state.refreshTimer) {
+        clearTimeout(this.state.refreshTimer)
+        this.state.refreshTimer = null
+      }
       this.state.ageTimer = setInterval(() => this.refreshAge(), AGE_TICK_MS)
       this.scheduleAutoRefresh()
     },
@@ -343,6 +477,7 @@ Page(
         clearTimeout(this.state.requestTimer)
         this.state.requestTimer = null
       }
+      this.clearStationsTimeout()
     },
 
     // A reply that never comes must not leave `loading` set for ever: the button
@@ -364,6 +499,25 @@ Page(
       if (!this.state.requestTimer) return
       clearTimeout(this.state.requestTimer)
       this.state.requestTimer = null
+    },
+
+    armStationsTimeout() {
+      this.clearStationsTimeout()
+      this.state.stationsTimer = setTimeout(() => {
+        this.state.stationsTimer = null
+        this.state.stationsSeq++
+        this.state.stationsLoading = false
+        this.state.stationChanging = false
+        this.state.stationsError = ERR.TIMEOUT
+        this.state.stationsErrorText = ''
+        if (this.state.page === PAGE.STATIONS) this.paintStatus()
+      }, REQUEST_TIMEOUT_MS)
+    },
+
+    clearStationsTimeout() {
+      if (!this.state.stationsTimer) return
+      clearTimeout(this.state.stationsTimer)
+      this.state.stationsTimer = null
     },
 
     scheduleAutoRefresh() {
@@ -404,34 +558,75 @@ Page(
       }
     },
 
+    invalidateForecast() {
+      this.state.forecast = null
+      this.state.forecastAt = 0
+      this.state.forecastLoading = false
+      this.state.forecastSeq++
+    },
+
+    invalidateStations() {
+      this.clearStationsTimeout()
+      this.state.stationsSeq++
+      this.state.stations = []
+      this.state.stationsAt = 0
+      this.state.stationsLoading = false
+      this.state.stationChanging = false
+      this.state.stationsError = ''
+      this.state.stationsErrorText = ''
+    },
+
+    invalidateReading() {
+      this.state.loadSeq++
+      this.state.loading = false
+      this.clearRequestTimeout()
+    },
+
     onCall(req) {
       const params = (req && req.params) || {}
       if (params.config) {
         const before = this.state.config
         const next = normalizeConfig(params.config)
+        const configChanged = !!before && (
+          before.units !== next.units || before.stationId !== next.stationId || before.token !== next.token
+        )
         this.state.config = next
+        if (configChanged) {
+          this.invalidateForecast()
+          this.invalidateReading()
+        }
+        if (before && before.stationId !== next.stationId) {
+          this.state.view = null
+          clearCachedView()
+          clearLastReading()
+        }
+        if (before && before.token !== next.token) this.invalidateStations()
         this.paintStatus()
         this.scheduleAutoRefresh()
-        // Every number on screen is in the old units, so a change on the phone is
-        // refetched now rather than shown as °F under a metric setting.
-        if (before && before.units !== next.units && isConfigured(next)) this.load(true)
+        // The side service already fetches and pushes WEATHER after a settings
+        // change, so the watch must not ask for it again here.
+        if (this.pageNeedsForecast(this.state.page)) this.ensureForecast(false)
       }
       if (params.ok !== undefined) this.applyResult(params)
     },
 
     load(force) {
       if (this.state.loading) return
+      const seq = this.state.loadSeq + 1
+      this.state.loadSeq = seq
       this.state.loading = true
       this.state.error = null
       this.state.errorText = ''
       this.paintStatus()
       this.armRequestTimeout()
+      if (force && this.pageNeedsForecast(this.state.page)) this.ensureForecast(true)
       this.request({ method: 'GET_WEATHER', params: { force: !!force } })
         .then((data) => {
+          if (seq !== this.state.loadSeq) return
           this.applyResult(data)
-          this.loadForecast(force)
         })
         .catch(() => {
+          if (seq !== this.state.loadSeq) return
           this.clearRequestTimeout()
           this.state.loading = false
           this.state.error = ERR.NETWORK
@@ -440,23 +635,159 @@ Page(
         })
     },
 
-    // The forecast is a second, slower request: the reading shows as soon as it
-    // arrives, and the forecast page fills in when its own answer lands.
+    // The forecast is only needed on the two pages that draw it. Opening those
+    // pages asks for it once, and it is kept for the phone's forecast cache
+    // lifetime so swiping back and forth does not repeat the request.
+    pageNeedsForecast(page) {
+      return page === PAGE.FORECAST || page === PAGE.SUNTIMES
+    },
+
+    ensureForecast(force) {
+      if (!this.pageNeedsForecast(this.state.page)) return
+      if (this.state.forecastLoading) return
+      const recent = this.state.forecastAt && Date.now() - this.state.forecastAt < FORECAST_TTL_MS
+      if (!force && this.state.forecast && recent) return
+      this.loadForecast(force)
+    },
+
     loadForecast(force) {
+      const seq = this.state.forecastSeq
+      this.state.forecastLoading = true
       this.request({ method: 'FETCH_FORECAST', params: { force: !!force } })
-        .then((data) => this.applyForecast(data))
-        .catch(() => {})
+        .then((data) => {
+          if (seq !== this.state.forecastSeq) return
+          this.state.forecastLoading = false
+          this.applyForecast(data)
+        })
+        .catch(() => {
+          if (seq === this.state.forecastSeq) this.state.forecastLoading = false
+        })
     },
 
     applyForecast(data) {
       const params = data || {}
-      if (params.config) this.state.config = normalizeConfig(params.config)
+      // Never let a forecast reply replace a newer config choice.
+      if (params.config && !this.state.config) this.state.config = normalizeConfig(params.config)
       if (params.ok && Array.isArray(params.days)) {
         this.state.forecast = params
+        this.state.forecastAt = Date.now()
       } else if (params.stale && Array.isArray(params.stale.days)) {
         this.state.forecast = params.stale
+        this.state.forecastAt = Date.now()
       }
-      if (this.state.page === PAGE.FORECAST && this.state.view) this.paintView()
+      if (this.pageNeedsForecast(this.state.page) && this.state.view) this.paintView()
+    },
+
+    // Stations are fetched when the station page is opened: most launches never
+    // need the account list, so they do not spend a request on it.
+    ensureStations() {
+      if (this.state.stationsLoading || this.state.stationChanging) return
+      const recent = this.state.stationsAt && Date.now() - this.state.stationsAt < STATIONS_TTL_MS
+      if (this.state.stations.length > 0 && recent) return
+      const seq = this.state.stationsSeq
+      this.state.stationsLoading = true
+      this.state.stationsError = ''
+      this.state.stationsErrorText = ''
+      this.armStationsTimeout()
+      this.paintStatus()
+      this.request({ method: 'LIST_STATIONS', params: {} })
+        .then((data) => {
+          if (seq !== this.state.stationsSeq) return
+          this.clearStationsTimeout()
+          this.state.stationsLoading = false
+          const params = data || {}
+          if (params.ok && Array.isArray(params.stations)) {
+            this.state.stations = params.stations
+            this.state.stationsAt = Date.now()
+            this.state.stationsError = ''
+          } else {
+            this.state.stationsError = params.error || ERR.NETWORK
+            this.state.stationsErrorText = params.message || ''
+            this.state.stationsAt = 0
+          }
+          if (this.state.page === PAGE.STATIONS) this.paintStatus()
+        })
+        .catch(() => {
+          if (seq !== this.state.stationsSeq) return
+          this.clearStationsTimeout()
+          this.state.stationsLoading = false
+          this.state.stationsError = ERR.NETWORK
+          this.state.stationsAt = 0
+          if (this.state.page === PAGE.STATIONS) this.paintStatus()
+        })
+    },
+
+    visibleStations() {
+      const limit = L.stations.count
+      const list = this.state.stations || []
+      if (list.length <= limit) return list.slice()
+      const current = this.state.config && this.state.config.stationId
+      let at = -1
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].id === current) {
+          at = i
+          break
+        }
+      }
+      const ordered = list.slice()
+      if (at > 0) ordered.unshift(ordered.splice(at, 1)[0])
+      return ordered.slice(0, limit)
+    },
+
+    stationMessage() {
+      if (this.state.stationChanging) return getText('stationsLoading')
+      const err = this.state.stationsError
+      if (err === ERR.NO_TOKEN) return getText('noTokenHelp')
+      if (err === ERR.NO_STATION) return getText('noStationHelp')
+      if (err === ERR.AUTH) return getText('authHelp')
+      if (err === ERR.BAD_DATA) return getText('noStations')
+      if (err === ERR.TIMEOUT) return getText('timeoutHelp')
+      if (err) return this.state.stationsErrorText || getText('unreachable')
+      if (this.state.stationsLoading) return getText('stationsLoading')
+      if (this.state.stations && this.state.stations.length > 0) return ''
+      return this.state.stationsAt ? getText('noStations') : getText('stationsLoading')
+    },
+
+    selectStation(index) {
+      if (this.state.stationChanging) return
+      const station = this.visibleStations()[index]
+      if (!station) return
+      const cfg = this.state.config
+      if (cfg && station.id === cfg.stationId) return
+      const seq = this.state.stationsSeq
+      this.state.stationChanging = true
+      this.state.stationsError = ''
+      this.state.stationsErrorText = ''
+      this.armStationsTimeout()
+      this.paintStatus()
+      this.request({ method: 'SET_STATION', params: { stationId: station.id } })
+        .then((data) => {
+          if (seq !== this.state.stationsSeq) return
+          this.clearStationsTimeout()
+          this.state.stationChanging = false
+          if (!data || !data.ok) {
+            this.state.stationsError = (data && data.error) || ERR.NETWORK
+            this.state.stationsErrorText = (data && data.message) || ''
+            if (this.state.page === PAGE.STATIONS) this.paintStatus()
+            return
+          }
+          this.state.config = normalizeConfig(data.config)
+          this.state.view = null
+          this.state.stationsAt = 0
+          clearCachedView()
+          clearLastReading()
+          this.invalidateForecast()
+          this.invalidateReading()
+          this.paintStatus()
+          this.load(true)
+        })
+        .catch(() => {
+          if (seq !== this.state.stationsSeq) return
+          this.clearStationsTimeout()
+          this.state.stationChanging = false
+          this.state.stationsError = ERR.NETWORK
+          if (this.state.page === PAGE.STATIONS) this.paintStatus()
+        })
     },
 
     applyResult(data) {
@@ -464,14 +795,21 @@ Page(
       this.state.loading = false
       const params = data || {}
       if (params.config) this.state.config = normalizeConfig(params.config)
+      const prev = readLastReading()
       if (params.ok) {
         // Compared with the reading already stored, before this one replaces it.
-        this.state.trends = trendsBetween(readLastReading(), params, Date.now())
+        this.state.trends = trendsBetween(prev, params, Date.now())
         this.state.view = params
         this.state.error = null
         this.state.stale = false
-        // The shortcut card has no connection of its own: it draws this later.
-        saveLastReading(params)
+        const changed = !prev || prev.v !== SNAPSHOT_VERSION ||
+          prev.stationId !== params.stationId || prev.units !== params.units ||
+          prev.updatedAt !== params.updatedAt
+        if (changed) {
+          saveLastReading(params)
+          saveCachedView(params)
+        }
+        if (isNewLightningAlert(prev, params)) vibrateOnce()
         this.paintView()
         this.paintSupport()
       } else {
@@ -487,35 +825,51 @@ Page(
       }
       this.paintStatus()
       this.scheduleAutoRefresh()
+      if (this.pageNeedsForecast(this.state.page)) this.ensureForecast(false)
     },
 
-    paintHeader() {
+    paintHeader(described) {
       const w = this.state.widgets
       const v = this.state.view
       if (!w.cond || !v) return
-      const d = describePage(this.state.page, v, this.ctx())
-      setText(w.title, d.title)
-      setText(w.cond, d.cond)
-      w.cond.setProperty(hmUI.prop.COLOR, this.isStale() ? COLOR_WARN : COLOR_ACCENT)
+      const d = described || describeHeader(v, this.ctx())
+      const cache = this.state.paintCache
+      setText(w.title, d.title, cache, 'title')
+      setText(w.cond, d.cond, cache, 'cond')
+      setProp(w.cond, hmUI.prop.COLOR, this.isStale() ? COLOR_WARN : COLOR_ACCENT, cache, 'condColor')
     },
 
     paintView() {
       const v = this.state.view
       if (!v) return
       const w = this.state.widgets
+      const cache = this.state.paintCache
       const d = describePage(this.state.page, v, this.ctx())
-
-      this.paintHeader()
+      this.paintHeader(d)
       // Only the widgets this page draws are set; the others keep their old text
       // and stay hidden until their own page is painted.
       pageWidgets(this.state.page).forEach((name) => {
-        if (d[name] !== undefined) setText(w[name], d[name])
+        if (d[name] !== undefined) setText(w[name], d[name], cache, name)
+      })
+    },
+
+    paintStationButtons(pageVisible) {
+      const list = this.visibleStations()
+      const current = this.state.config && this.state.config.stationId
+      const cache = this.state.paintCache
+      this.state.stationBtns.forEach((btn, i) => {
+        const visible = pageVisible && this.state.page === PAGE.STATIONS && i < list.length
+        setProp(btn, hmUI.prop.VISIBLE, visible, cache, 'station:' + i + ':visible')
+        if (!visible) return
+        const station = list[i]
+        setText(btn, (station.id === current ? '\u2713 ' : '') + station.name, cache, 'station:' + i + ':text')
       })
     },
 
     paintStatus() {
       const w = this.state.widgets
       if (!w.status) return
+      const cache = this.state.paintCache
       const hasView = !!this.state.view
       const cfg = this.state.config
       // A setup problem or a rejected token needs the whole screen; a refresh
@@ -557,45 +911,66 @@ Page(
       }
 
       const showStatus = !!message
-      w.status.setProperty(hmUI.prop.VISIBLE, showStatus)
-      w.status.setProperty(hmUI.prop.TEXT, message)
-      w.retry.setProperty(hmUI.prop.VISIBLE, showStatus && retry)
+      setProp(w.status, hmUI.prop.VISIBLE, showStatus, cache, 'statusVisible')
+      setText(w.status, message, cache, 'statusText')
+      setProp(w.retry, hmUI.prop.VISIBLE, showStatus && retry, cache, 'retryVisible')
 
       const pageVisible = !showStatus
       PAGE_WIDGETS.forEach((n) => {
-        if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible && this.namesOnPage(n))
+        if (w[n]) setProp(w[n], hmUI.prop.VISIBLE, pageVisible && this.namesOnPage(n), cache, n + ':visible')
       })
-      w.cond.setProperty(hmUI.prop.VISIBLE, hasView)
+      setProp(w.cond, hmUI.prop.VISIBLE, hasView, cache, 'condVisible')
       // Until the station's name is known the title is the app's own name, the
       // line the first-run screen shows, never an empty or undefined value.
-      w.title.setProperty(hmUI.prop.VISIBLE, true)
-      if (!hasView) w.title.setProperty(hmUI.prop.TEXT, getText('tempest'))
+      setProp(w.title, hmUI.prop.VISIBLE, true, cache, 'titleVisible')
+      if (!hasView) setText(w.title, getText('tempest'), cache, 'title')
       this.state.dots.forEach((d, i) => {
-        d.setProperty(hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN)
-        d.setProperty(hmUI.prop.VISIBLE, pageVisible)
+        setProp(d, hmUI.prop.COLOR, i === this.state.page ? COLOR_ACCENT : COLOR_BTN, cache, 'dot:' + i + ':color')
+        setProp(d, hmUI.prop.VISIBLE, pageVisible, cache, 'dot:' + i + ':visible')
       })
       const controls = ['prev', 'next', 'refresh']
       controls.forEach((n) => {
-        if (w[n]) w[n].setProperty(hmUI.prop.VISIBLE, pageVisible)
+        if (w[n]) setProp(w[n], hmUI.prop.VISIBLE, pageVisible, cache, n + ':visible')
       })
 
       // Numbers stay on screen under a failed refresh, so one dim line says why
-      // they are the old ones. The amber header carries the "Stale" word.
-      const note = keepData && this.state.error && this.state.page !== PAGE.SUPPORT
-        ? getText('lastRefreshFailed')
-        : ''
-      if (w.note) {
-        w.note.setProperty(hmUI.prop.VISIBLE, !!note)
-        if (note) w.note.setProperty(hmUI.prop.TEXT, note)
+      // they are the old ones. A lightning alert is more urgent than that line,
+      // and the station page uses it for loading or error messages.
+      let note = ''
+      let noteColor = COLOR_WARN
+      if (keepData && this.state.page !== PAGE.SUPPORT) {
+        if (this.state.page === PAGE.STATIONS) {
+          note = this.stationMessage()
+          noteColor = COLOR_DIM
+          if (!note && hasLightningAlert(this.state.view)) {
+            note = getText('lightningAlert')
+            noteColor = COLOR_WARN
+          }
+        } else if (hasLightningAlert(this.state.view)) {
+          note = getText('lightningAlert')
+        } else if (this.state.error) {
+          note = getText('lastRefreshFailed')
+        }
       }
+      if (w.note) {
+        setProp(w.note, hmUI.prop.VISIBLE, !!note, cache, 'noteVisible')
+        if (note) {
+          setText(w.note, note, cache, 'noteText')
+          setProp(w.note, hmUI.prop.COLOR, noteColor, cache, 'noteColor')
+        }
+      }
+      this.paintStationButtons(pageVisible)
     },
 
     paintSupport() {
       const w = this.state.widgets
       if (!w.supBody) return
       // The screen shows exactly the support text and nothing else.
-      setText(w.supTitle, '')
-      setText(w.supBody, getText('supportText'))
+      if (this.state.paintCache.supTitle !== '') {
+        setText(w.supTitle, '')
+        this.state.paintCache.supTitle = ''
+      }
+      setText(w.supBody, getText('supportText'), this.state.paintCache, 'supBody')
     },
 
     namesOnPage(name) {
@@ -608,6 +983,8 @@ Page(
       // and the dot colours, so a swipe during an error cannot draw over it.
       this.paintStatus()
       if (this.state.view) this.paintView()
+      if (this.pageNeedsForecast(this.state.page)) this.ensureForecast(false)
+      if (this.state.page === PAGE.STATIONS) this.ensureStations()
     },
 
     turn(dir) {

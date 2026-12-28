@@ -1,0 +1,163 @@
+msgid "tempest"
+msgstr "Tempest"
+
+# Status and error text. `\n` starts a new line on the watch.
+
+msgid "fetching"
+msgstr "Récupération depuis Tempest..."
+
+msgid "noStationHelp"
+msgstr "Aucune station configurée.\nOuvrez Zepp > Profil > Tempest\net saisissez l'identifiant de votre station."
+
+msgid "noTokenHelp"
+msgstr "Aucun jeton d'accès défini.\nOuvrez Zepp > Profil > Tempest\net saisissez votre jeton."
+
+msgid "authHelp"
+msgstr "Tempest a refusé le jeton.\nVérifiez-le dans les réglages de l'application."
+
+msgid "badStationHelp"
+msgstr "Cet identifiant de station est introuvable.\nVérifiez-le dans les réglages de l'application."
+
+msgid "badDataHelp"
+msgstr "La station n'a envoyé aucune mesure.\nLe Tempest est-il en ligne ?"
+
+msgid "timeoutHelp"
+msgstr "Tempest n'a pas répondu à temps.\nLa connexion du téléphone est lente."
+
+msgid "unreachable"
+msgstr "Impossible de joindre Tempest."
+
+msgid "noReading"
+msgstr "Pas encore de mesure.\nTouchez actualiser pour charger."
+
+msgid "retry"
+msgstr "Réessayer"
+
+# Page 1: temperature
+
+msgid "feels"
+msgstr "Ressenti"
+
+# Page 2: wind
+
+msgid "gust"
+msgstr "Rafale"
+
+# Page 3: air
+
+msgid "dewPoint"
+msgstr "Point de rosée"
+
+msgid "trendRising"
+msgstr "En hausse"
+
+msgid "trendFalling"
+msgstr "En baisse"
+
+msgid "trendSteady"
+msgstr "Stable"
+
+# Page 4: sun and rain
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "Pluie aujourd'hui"
+
+msgid "lightning"
+msgstr "Foudre"
+
+msgid "lastHour"
+msgstr "dans la dernière heure"
+
+msgid "lastStrike"
+msgstr "Dernier impact"
+
+msgid "solar"
+msgstr "Solaire"
+
+# Page 8 is the support screen.
+
+# Page 5: sunrise and sunset
+
+msgid "sunset"
+msgstr "Coucher du soleil"
+
+msgid "daylight"
+msgstr "Durée du jour"
+
+# Page 6: forecast
+
+msgid "today"
+msgstr "Aujourd'hui"
+
+msgid "tomorrow"
+msgstr "Demain"
+
+msgid "noForecast"
+msgstr "Pas encore de prévision."
+
+msgid "tapRefresh"
+msgstr "Touchez actualiser pour la charger."
+
+# The line above the numbers
+
+msgid "stationFallback"
+msgstr "Station"
+
+msgid "stale"
+msgstr "Périmé"
+
+msgid "lastRefreshFailed"
+msgstr "La dernière actualisation a échoué"
+
+msgid "conditionThunderstorm"
+msgstr "Orage"
+
+msgid "conditionRaining"
+msgstr "Pluie"
+
+msgid "conditionDaylight"
+msgstr "Jour"
+
+msgid "conditionDuskDawn"
+msgstr "Crépuscule / aube"
+
+msgid "conditionNight"
+msgstr "Nuit"
+
+msgid "comfortStayIn"
+msgstr "Restez à l'intérieur"
+
+msgid "comfortExtreme"
+msgstr "Extrême"
+
+msgid "comfortMuggy"
+msgstr "Lourd"
+
+msgid "comfortBitterWind"
+msgstr "Vent glacial"
+
+msgid "comfortPleasant"
+msgstr "Agréable"
+
+msgid "comfortChilly"
+msgstr "Frais"
+
+msgid "comfortMild"
+msgstr "Doux"
+
+msgid "lightningAlert"
+msgstr "Foudre à proximité"
+
+msgid "stationsLoading"
+msgstr "Chargement des stations..."
+
+msgid "noStations"
+msgstr "Aucune station trouvée pour ce jeton."
+
+# Last page. Shown exactly as written; the "$" is literal.
+
+msgid "supportText"
+msgstr "Merci d'avoir téléchargé cette application ! Pour faire un don : CashApp: $JosephWMI"

@@ -1,0 +1,83 @@
+msgid "title"
+msgstr "Wetterstation Tempest"
+
+msgid "intro"
+msgstr "Gib die Stations-ID und ein persönliches Zugriffstoken für deinen eigenen Tempest ein. Beides ist erforderlich. Die Uhr-App zeigt Temperatur, Luftfeuchtigkeit, Wind, Luftdruck und Regen direkt aus deinem Garten."
+
+msgid "stationId"
+msgstr "Stations-ID"
+
+msgid "token"
+msgstr "Persönliches Zugriffstoken (erforderlich)"
+
+msgid "listStations"
+msgstr "Meine Stationen auflisten"
+
+msgid "pickStation"
+msgstr "Station"
+
+msgid "stationsAsking"
+msgstr "Deine Stationen werden gesucht. Wenn nichts erscheint, öffne Tempest auf der Uhr."
+
+msgid "pickStationHint"
+msgstr "Wähle oben eine Station oder gib ihre ID ein."
+
+msgid "oneStation"
+msgstr "Dieses Token kann eine Station lesen."
+
+msgid "whereToFind"
+msgstr "Du findest die ID unter tempestwx.com › Settings › Stations › (klicke auf deine Station) › Status › \"Station ID\". Erstelle das Token unter tempestwx.com › Settings › Data Authorizations › Create Token. Tempest lehnt jede Anfrage ohne Token ab."
+
+msgid "units"
+msgstr "Einheiten"
+
+msgid "unitsImperial"
+msgstr "Imperial (F, mph, inHg, in)"
+
+msgid "unitsMetric"
+msgstr "Metrisch (C, km/h, hPa, mm)"
+
+msgid "autoRefresh"
+msgstr "Aktualisieren, solange geöffnet"
+
+msgid "autoOn"
+msgstr "Ein (alle 5 Minuten)"
+
+msgid "autoOff"
+msgstr "Aus (nur Aktualisieren-Taste)"
+
+msgid "autoHint"
+msgstr "Wenn aktiviert, holt die Uhr alle fünf Minuten einen neuen Messwert, solange Tempest geöffnet ist. Schalte es aus, um Akku zu sparen, und aktualisiere mit der mittleren Taste."
+
+msgid "savedStation"
+msgstr "Gespeichert. Stations-ID:"
+
+msgid "notSetYet"
+msgstr "Noch keine Station gespeichert."
+
+msgid "test"
+msgstr "Verbindung testen"
+
+msgid "enterIdFirst"
+msgstr "Gib zuerst eine Stations-ID ein."
+
+msgid "enterTokenFirst"
+msgstr "Gib zuerst dein persönliches Zugriffstoken ein. Tempest braucht es für jede Anfrage."
+
+msgid "tokenMissing"
+msgstr "(Zugriffstoken fehlt noch)"
+
+msgid "howToRead"
+msgstr "Auf der Uhr: Die große Zahl ist die aktuelle Temperatur. Mit < und > siehst du Wind, Luft (Luftfeuchtigkeit, Taupunkt, Luftdruck), Sonne/Regen, Sonnenauf-/-untergang, die Vorhersage mit den nächsten Stunden und deine Stationen. Die mittlere Taste lädt erneut."
+
+msgid "swipeHint"
+msgstr "Wische in der Uhr-App nach unten, um zu aktualisieren, oder öffne die App erneut."
+
+msgid "errNoAnswer"
+msgstr "Keine Antwort vom Seitendienst der App auf dem Telefon. Prüfe, ob die Uhr mit der Zepp-App verbunden ist, und tippe erneut auf Testen."
+
+msgid "checkingOnWatch"
+msgstr "Prüfung läuft… Öffne jetzt Tempest auf deiner Uhr. Das Ergebnis erscheint in wenigen Sekunden hier."
+
+msgid "checkingShort"
+msgstr "Warte auf die Uhr…"

@@ -1,4 +1,4 @@
-// Regenerates the six watch screens in docs/app-preview.html from the same
+// Regenerates the eight watch screens in docs/app-preview.html from the same
 // page/content.js the watch draws with, so the preview cannot describe an older
 // UI. The prose around them stays hand-written.
 //
@@ -26,8 +26,9 @@ const CAPTIONS = [
   ['3 · Air', 'Humidity, dew point, pressure with its rising or falling word.'],
   ['4 · Sun, rain, lightning', 'The last line becomes a strike count with its distance during a storm; otherwise it is the solar reading.'],
   ['5 · Sunrise and sunset', "The station's own clock times for today, and how much daylight the day has."],
-  ['6 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath."],
-  ['7 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
+  ['6 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath, then the next hours."],
+  ['7 · Stations', 'Stations from your account. Tap one to switch; the current one is marked.'],
+  ['8 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
 ]
 
 const T0 = 1700000000
@@ -79,6 +80,12 @@ const FORECAST = {
         sunset: T0 + 86400 + 16 * 3600 - 180,
         conditions: 'Clear'
       }
+    ],
+    hourly: [
+      { time: T0 + 3600, air_temperature: 25.4, precip_probability: 5 },
+      { time: T0 + 7200, air_temperature: 26.0, precip_probability: 5 },
+      { time: T0 + 10800, air_temperature: 24.8, precip_probability: 10 },
+      { time: T0 + 14400, air_temperature: 23.5, precip_probability: 10 }
     ]
   }
 }
@@ -142,7 +149,7 @@ function screen(page, described, lines, layout) {
   out.push(`          <div class="w-title" style="top:${px(layout.title.y)}">${esc(described.title)}</div>`)
   out.push(`          <div class="w-cond" style="top:${px(layout.cond.y)}">${esc(described.cond)}</div>`)
   for (const row of lines) {
-    const style = row.inline ? ` style="left:${px(row.at.m)};width:${px(WATCH - 2 * row.at.m)};top:${px(row.at.y)};font-size:${px(row.at.font)}"` : ''
+    const style = row.inline ? ` style="left:${px(row.at.x)};width:${px(row.at.w)};top:${px(row.at.y)};font-size:${px(row.at.font)}"` : ''
     out.push(`          <div class="${row.cls}"${style}>${esc(row.text)}</div>`)
   }
   out.push('          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>')
@@ -186,16 +193,34 @@ async function build() {
   const opts = { t, nowMs: (T0 + 12) * 1000, forecast }
   const layout = metrics.computeLayout(WATCH, WATCH, true)
 
+  const stations = [
+    { id: '123', name: 'Backyard' },
+    { id: '456', name: 'Roof' }
+  ]
   const block = []
   for (let page = 0; page < CAPTIONS.length; page++) {
     const described = content.describePage(page, page === 3 ? storm : vm, opts)
     let lines = []
-    if (page === 0) {
+    if (page === content.PAGE.TEMP) {
       lines = [
         { cls: 'w-temp', text: described.temp },
         { cls: 'w-feels', text: described.feels }
       ]
-    } else if (page === 6) {
+    } else if (page === content.PAGE.FORECAST) {
+      lines = [
+        { cls: 'w-big', text: described.big },
+        { cls: 'w-mid', text: described.mid },
+        { cls: 'w-small', text: described.small },
+        { cls: 'w-hourly', text: described.hourly, inline: true, at: layout.hourly }
+      ]
+    } else if (page === content.PAGE.STATIONS) {
+      lines = stations.map((station, i) => ({
+        cls: 'w-line',
+        text: (i === 0 ? '\u2713 ' : '') + station.name,
+        inline: true,
+        at: Object.assign({ font: layout.stations.font }, metrics.stationRow(layout, i))
+      }))
+    } else if (page === content.PAGE.SUPPORT) {
       lines = [{ cls: 'w-note', text: t('supportText') }]
     } else {
       lines = [

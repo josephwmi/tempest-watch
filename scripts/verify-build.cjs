@@ -14,6 +14,17 @@ const { spawnSync } = require('child_process')
 
 const ROOT = path.join(__dirname, '..')
 const DIST = path.join(ROOT, 'dist')
+const PAGE_I18N = path.join(ROOT, 'page/i18n')
+const SETTING_I18N = path.join(ROOT, 'setting/i18n')
+
+// Every .po file beside en-US is a locale zeus writes into the package too.
+function localeNames(dir) {
+  return fs
+    .readdirSync(dir)
+    .filter((name) => name.endsWith('.po'))
+    .map((name) => name.slice(0, -3))
+    .sort()
+}
 
 function unzip(args) {
   const result = spawnSync('unzip', args, { maxBuffer: 32 * 1024 * 1024 })
@@ -164,7 +175,11 @@ function poStrings(source) {
         id = line.slice(7, line.lastIndexOf('"'))
       } else if (line.indexOf('msgstr "') === 0 && id !== null) {
         const raw = line.slice(8, line.lastIndexOf('"'))
-        pairs.push({ id: id, raw: raw, text: raw.replace(/\\n/g, '\n').replace(/\\"/g, '"') })
+        pairs.push({
+          id: id,
+          raw: raw,
+          text: raw.replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\'/g, "'")
+        })
         id = null
       }
     })
@@ -180,7 +195,85 @@ function checkSettingsI18n(bundle, pairs, where) {
   const text = String(bundle)
   const problems = []
   pairs.forEach((pair) => {
-    if (text.indexOf(pair.raw) === -1 && text.indexOf(pair.text) === -1) {
+    // zeus switches between single- and double-quoted JS strings and escapes
+    // only the quote that wraps the text, so also look for both quoted forms.
+    const single = pair.text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    const double = pair.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    if (
+      text.indexOf(pair.raw) === -1 &&
+      text.indexOf(pair.text) === -1 &&
+      text.indexOf(single) === -1 &&
+      text.indexOf(double) === -1
+    ) {
+      problems.push(where + ' is missing the ' + pair.id + ' string')
+    }
+  })
+  return problems
+}
+
+// The watch reads its page strings from the locale table zeus writes beside the
+// compiled page: a big-endian u32 string count, then that many big-endian u32
+// offsets into the UTF-8 text that follows, one per message in sorted key order.
+function btxtStrings(bytes) {
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
+  if (buf.length < 4) throw new Error('the locale file is too short to hold a string table')
+  const count = buf.readUInt32BE(0)
+  const tableEnd = 4 + count * 4
+  if (tableEnd > buf.length) {
+    throw new Error('the locale file claims ' + count + ' strings but is only ' + buf.length + ' bytes')
+  }
+  const strings = []
+  for (let i = 0; i < count; i++) {
+    const start = buf.readUInt32BE(4 + i * 4)
+    const end = i + 1 < count ? buf.readUInt32BE(4 + (i + 1) * 4) : buf.length
+    if (start < tableEnd || end < start || end > buf.length) {
+      throw new Error('the locale string at index ' + i + ' has an invalid range')
+    }
+    strings.push(buf.subarray(start, end).toString('utf8'))
+  }
+  return strings
+}
+
+// Every locale on disk must also be declared in app.json, or zeus leaves it
+// out of the build while the translation files still look complete.
+function localeProblems(appJson, pageLocales, settingLocales) {
+  const declared = Object.keys((appJson && appJson.i18n) || {})
+  const problems = []
+  const seen = {}
+  const requireDeclared = (locale, where) => {
+    if (declared.indexOf(locale) !== -1 || seen[locale + where]) return
+    seen[locale + where] = true
+    problems.push('app.json i18n does not declare ' + locale + ' for ' + where)
+  }
+  pageLocales.forEach((locale) => requireDeclared(locale, 'page/i18n'))
+  settingLocales.forEach((locale) => requireDeclared(locale, 'setting/i18n'))
+  declared.forEach((locale) => {
+    if (pageLocales.indexOf(locale) === -1) {
+      problems.push('app.json i18n declares ' + locale + ', but page/i18n/' + locale + '.po is missing')
+    }
+    if (settingLocales.indexOf(locale) === -1) {
+      problems.push('app.json i18n declares ' + locale + ', but setting/i18n/' + locale + '.po is missing')
+    }
+  })
+  const fallback = appJson && appJson.defaultLanguage
+  if (fallback && declared.indexOf(fallback) === -1) {
+    problems.push('app.json defaultLanguage ' + fallback + ' is not declared in i18n')
+  }
+  return problems
+}
+
+// Every page string in page/i18n/en-US.po must be in the locale table each
+// device package ships, or the watch draws a blank label or the raw key.
+function checkPageLocale(locale, pairs, where) {
+  let strings
+  try {
+    strings = btxtStrings(locale)
+  } catch (e) {
+    return [where + ' is unreadable: ' + (e && e.message ? e.message : e)]
+  }
+  const problems = []
+  pairs.forEach((pair) => {
+    if (strings.indexOf(pair.text) === -1) {
       problems.push(where + ' is missing the ' + pair.id + ' string')
     }
   })
@@ -261,16 +354,22 @@ function packageJson(zpkPath) {
   return app
 }
 
-// The compiled page module inside a device package, or null when the package
-// carries none: its strings are what the watch draws, so they are read here.
-function pageBundle(zpkPath, pagePath, dir) {
+// One file inside a device package's device.zip, or null when the package or
+// the file is missing. The archive is written out because unzip cannot read a
+// member from another zip.
+function deviceMember(zpkPath, name, dir) {
   if (entries(zpkPath).indexOf('device.zip') === -1) return null
   const inner = path.join(dir, 'device.zip')
   fs.writeFileSync(inner, member(zpkPath, 'device.zip'))
-  const name = pagePath + '.bin'
   const bytes = entries(inner).indexOf(name) === -1 ? null : member(inner, name)
   fs.rmSync(inner, { force: true })
   return bytes
+}
+
+// The compiled page module inside a device package, or null when the package
+// carries none: its strings are what the watch draws, so they are read here.
+function pageBundle(zpkPath, pagePath, dir) {
+  return deviceMember(zpkPath, pagePath + '.bin', dir)
 }
 
 // The compiled settings page inside a device package, or null when the package
@@ -291,10 +390,29 @@ function verify(filePath) {
   const appJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   const expected = expectedFrom(appJson)
   const problems = []
-  const settingsStrings = poStrings(fs.readFileSync(path.join(ROOT, 'setting/i18n/en-US.po'), 'utf8'))
-  if (settingsStrings.length === 0) {
-    problems.push('setting/i18n/en-US.po has no strings to check the settings page against')
-  }
+  const settingsLocales = localeNames(SETTING_I18N).map((locale) => ({
+    locale: locale,
+    pairs: poStrings(fs.readFileSync(path.join(SETTING_I18N, locale + '.po'), 'utf8'))
+  }))
+  settingsLocales.forEach((entry) => {
+    if (entry.pairs.length === 0) {
+      problems.push('setting/i18n/' + entry.locale + '.po has no strings to check the settings page against')
+    }
+  })
+  const pageLocales = localeNames(PAGE_I18N).map((locale) => ({
+    locale: locale,
+    pairs: poStrings(fs.readFileSync(path.join(PAGE_I18N, locale + '.po'), 'utf8'))
+  }))
+  pageLocales.forEach((entry) => {
+    if (entry.pairs.length === 0) {
+      problems.push('page/i18n/' + entry.locale + '.po has no strings to check the page locale against')
+    }
+  })
+  localeProblems(
+    appJson,
+    pageLocales.map((entry) => entry.locale),
+    settingsLocales.map((entry) => entry.locale)
+  ).forEach((p) => problems.push(p))
 
   const names = entries(filePath)
   if (names.indexOf('manifest.json') === -1) throw new Error('the .zab has no manifest.json')
@@ -341,13 +459,27 @@ function verify(filePath) {
       } else {
         checkPageI18n(page, entry.name + ' page').forEach((p) => problems.push(p))
       }
+      // The page's own translation tables: zeus writes every
+      // page/i18n/<locale>.po into device.zip as assets/raw/locale/<locale>.btxt,
+      // and the watch reads its labels from the table for the watch language.
+      pageLocales.forEach((loc) => {
+        const localePath = 'assets/raw/locale/' + loc.locale + '.btxt'
+        const bytes = deviceMember(zpkPath, localePath, dir)
+        const where = entry.name + ' page locale' + (loc.locale === 'en-US' ? '' : ' ' + loc.locale)
+        if (bytes === null) {
+          problems.push(entry.name + ': the page locale ' + localePath + ' is missing')
+        } else {
+          checkPageLocale(bytes, loc.pairs, where).forEach((p) => problems.push(p))
+        }
+      })
       const settings = settingsBundle(zpkPath, expected.setting, dir)
       if (settings === null) {
         problems.push(entry.name + ': the settings page is missing')
       } else {
-        checkSettingsI18n(settings, settingsStrings, entry.name + ' settings page').forEach((p) =>
-          problems.push(p)
-        )
+        settingsLocales.forEach((loc) => {
+          const where = entry.name + ' settings page' + (loc.locale === 'en-US' ? '' : ' ' + loc.locale)
+          checkSettingsI18n(settings, loc.pairs, where).forEach((p) => problems.push(p))
+        })
       }
     })
   } finally {
@@ -387,7 +519,8 @@ function main() {
   }
   console.log(
     path.basename(file) + ': ' + result.packages + ' device packages carry the app.json version, ' +
-    'app id, permissions, module paths, the @zos/i18n page strings and every settings string'
+    'app id, permissions, module paths, the @zos/i18n page strings, every page locale string and ' +
+    'every settings string in every language'
   )
 }
 
@@ -397,7 +530,10 @@ module.exports = {
   checkInnerApp,
   checkPageI18n,
   poStrings,
+  btxtStrings,
+  checkPageLocale,
   checkSettingsI18n,
+  localeProblems,
   statedBuild,
   buildProblems
 }

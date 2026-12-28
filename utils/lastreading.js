@@ -8,22 +8,35 @@ export const LAST_READING_KEY = 'tempestLastReading'
 // The snapshot's own shape version. A snapshot written by an older install may
 // lack fields this build reads, so a mismatch is treated as "no snapshot"
 // instead of drawing whatever happens to be there.
-export const SNAPSHOT_VERSION = 2
+export const SNAPSHOT_VERSION = 3
+
+const CONDITION_MSG = {
+  thunderstorm: 'conditionThunderstorm',
+  raining: 'conditionRaining',
+  daylight: 'conditionDaylight',
+  duskDawn: 'conditionDuskDawn',
+  night: 'conditionNight'
+}
 
 // Only the fields the card and the trend arrows need: a full view model would be
-// a lot of storage for two lines of text and two arrows.
+// a lot of storage for a few lines of text and two arrows.
 export function snapshotOf(vm) {
   if (!vm) return null
   return {
     v: SNAPSHOT_VERSION,
     temp: vm.temp === null || vm.temp === undefined ? null : vm.temp,
     tempUnit: vm.tempUnit || '',
+    feels: vm.feels === null || vm.feels === undefined ? null : vm.feels,
+    feelsUnit: vm.feelsUnit || '',
+    condition: vm.condition || '',
     wind: vm.wind === null || vm.wind === undefined ? null : vm.wind,
     pressure: vm.pressure === null || vm.pressure === undefined ? null : vm.pressure,
     windUnit: vm.windUnit || '',
     pressureUnit: vm.pressureUnit || '',
     units: vm.units || '',
     stationId: vm.stationId || '',
+    strikesLastHour: Number(vm.strikesLastHour) || 0,
+    lastStrikeEpoch: Number(vm.lastStrikeEpoch) || 0,
     updatedAt: vm.updatedAt || 0
   }
 }
@@ -46,15 +59,22 @@ export function trendsBetween(prev, next, nowMs) {
   }
 }
 
-// The two lines the card draws, and whether they are old enough to mark. The
-// limit is the page's own STALE_AFTER_S, so the card cannot disagree with it
-// about when a reading is stale.
-export function readingLines(snap, nowMs, staleAfterS) {
-  if (!snap || snap.v !== SNAPSHOT_VERSION) return { big: '--', small: '', stale: false }
+// The lines the card draws, and whether they are old enough to mark. The limit
+// is the page's own STALE_AFTER_S, so the card cannot disagree with it about
+// when a reading is stale. `small` combines the condition word with the age.
+export function readingLines(snap, nowMs, staleAfterS, opts) {
+  if (!snap || snap.v !== SNAPSHOT_VERSION) return { big: '--', feels: '', small: '', stale: false }
   const limit = staleAfterS === undefined ? STALE_AFTER_S : staleAfterS
+  const t = opts && typeof opts.t === 'function' ? opts.t : (key) => key
   const big = snap.temp === null || snap.temp === undefined
     ? '--'
     : Math.round(snap.temp) + (snap.tempUnit || '')
+  const feels = snap.feels === null || snap.feels === undefined
+    ? ''
+    : t('feels') + ' ' + Math.round(snap.feels) + (snap.feelsUnit || '')
+  const condition = snap.condition ? t(CONDITION_MSG[snap.condition] || 'conditionNight') : ''
+  const age = formatAge(snap.updatedAt, nowMs)
+  const small = [condition, age].filter(Boolean).join(' \u00b7 ')
   const stale = !!(snap.updatedAt && nowMs / 1000 - snap.updatedAt > limit)
-  return { big: big, small: formatAge(snap.updatedAt, nowMs), stale: stale }
+  return { big: big, feels: feels, small: small, stale: stale }
 }

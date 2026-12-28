@@ -1,12 +1,14 @@
-// Every string the app asks for must exist in its .po file, and nothing else.
+// Every string the app asks for must exist in its .po files, and nothing else.
 //
 //   node scripts/check-i18n.cjs
 //
 // A missing msgid draws the raw key on the watch ("noTokenHelp"), which is the
 // kind of thing only the wearer notices; a msgid nothing asks for is a string
-// that has already drifted. Both fail. The page's own strings include the ones
-// page/content.js picks at runtime, so those are collected by running the pure
-// module with a recording gettext rather than by grepping for quoted words.
+// that has already drifted. Both fail. Every locale beside en-US is checked too,
+// so a language cannot silently drop or rename a key. The page's own strings
+// include the ones page/content.js picks at runtime, so those are collected by
+// running the pure module with a recording gettext rather than by grepping for
+// quoted words.
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
@@ -14,15 +16,15 @@ const { pathToFileURL } = require('url')
 
 const ROOT = path.join(__dirname, '..')
 const MODULES = [
-  { name: 'watch', po: 'page/i18n/en-US.po', files: ['page/index.js'], content: 'page/content.js' },
-  { name: 'settings', po: 'setting/i18n/en-US.po', files: ['setting/index.js'] }
+  { name: 'watch', dir: 'page/i18n', files: ['page/index.js'], content: 'page/content.js' },
+  { name: 'settings', dir: 'setting/i18n', files: ['setting/index.js'] }
 ]
 // The app name comes from app.json's i18n block, not from gettext().
 const ALLOWED_UNUSED = ['tempest']
 
 function poKeys(source) {
   const keys = []
-  const re = /^msgid "((?:[^"\\]|\\.)*)"\r?$/gm
+  const re = /^msgid \"((?:[^\"\\\\]|\\\\.)*)\"\r?$/gm
   let match
   while ((match = re.exec(source))) {
     if (match[1] === '') continue
@@ -132,6 +134,13 @@ async function pageKeys() {
   return seen
 }
 
+function localeFiles(dir) {
+  return fs
+    .readdirSync(path.join(ROOT, dir))
+    .filter((name) => name.endsWith('.po'))
+    .sort()
+}
+
 async function collect() {
   const report = []
   for (const mod of MODULES) {
@@ -146,14 +155,18 @@ async function collect() {
         if (used.indexOf(k) === -1) used.push(k)
       })
     }
-    const known = poKeys(fs.readFileSync(path.join(ROOT, mod.po), 'utf8'))
-    report.push({
-      name: mod.name,
-      po: mod.po,
-      used: used,
-      missing: used.filter((k) => known.indexOf(k) === -1),
-      unused: known.filter((k) => used.indexOf(k) === -1 && ALLOWED_UNUSED.indexOf(k) === -1)
-    })
+    for (const file of localeFiles(mod.dir)) {
+      const locale = file.slice(0, -3)
+      const po = mod.dir + '/' + file
+      const known = poKeys(fs.readFileSync(path.join(ROOT, po), 'utf8'))
+      report.push({
+        name: mod.name + ' ' + locale,
+        po: po,
+        used: used,
+        missing: used.filter((k) => known.indexOf(k) === -1),
+        unused: known.filter((k) => used.indexOf(k) === -1 && ALLOWED_UNUSED.indexOf(k) === -1)
+      })
+    }
   }
   return report
 }

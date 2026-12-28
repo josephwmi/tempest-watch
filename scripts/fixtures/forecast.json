@@ -1,5 +1,5 @@
 {
-  "_comment": "Sanitised capture of GET /swd/rest/better_forecast. The daily objects carry the fields the watch reads; anything else Tempest adds is ignored by the mapper.",
+  "_comment": "Sanitised capture of GET /swd/rest/better_forecast. The daily and hourly objects carry the fields the watch reads; anything else Tempest adds is ignored by the mapper.",
   "status": { "status_code": 0, "status_message": "SUCCESS" },
   "units": { "units_temp": "c", "units_wind": "mps", "units_precip": "mm" },
   "forecast": {
@@ -28,6 +28,12 @@
         "sunrise": 1764655200,
         "sunset": 1764687600
       }
+    ],
+    "hourly": [
+      { "time": 1764568800, "air_temperature": 24.4, "precip_probability": 5 },
+      { "time": 1764572400, "air_temperature": 25.1, "precip_probability": 5 },
+      { "time": 1764576000, "air_temperature": 26.0, "precip_probability": 10 },
+      { "time": 1764579600, "air_temperature": 24.8, "precip_probability": 10 }
     ]
   }
 }

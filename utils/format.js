@@ -134,7 +134,7 @@ export function toViewModel(payload, cfg, nowMs) {
   const hourRainMm = num(obs.precip_accum_last_1hr)
   const strikeKm = num(obs.lightning_strike_last_distance)
 
-  return {
+  const model = {
     stationId: payload.station_id || (cfg && cfg.stationId) || '',
     stationName: payload.station_name || '',
     updatedAt: obs.timestamp || 0,
@@ -169,12 +169,14 @@ export function toViewModel(payload, cfg, nowMs) {
     lastStrikeUnit: imperial ? 'mi' : 'km',
     lastStrikeEpoch: num(obs.lightning_strike_last_epoch) || 0
   }
+  model.condition = conditionLabel(model)
+  return model
 }
 
 // Daily forecast -> the two days the watch has room for.
 // The endpoint may answer in the station's own units, so `units.units_temp` is
 // honoured before converting to the app's configured unit.
-export function toForecastViewModel(payload, cfg) {
+export function toForecastViewModel(payload, cfg, nowMs) {
   if (!payload || !payload.forecast) return null
   const daily = Array.isArray(payload.forecast.daily) ? payload.forecast.daily : []
   if (daily.length === 0) return null
@@ -188,6 +190,17 @@ export function toForecastViewModel(payload, cfg) {
     return apiIsF ? (n - 32) * 5 / 9 : n
   }
   const convert = (v) => round(imperial ? cToF(toC(v)) : toC(v), 1)
+  const nowSec = typeof nowMs === 'number' ? nowMs / 1000 : null
+  const hourly = Array.isArray(payload.forecast.hourly) ? payload.forecast.hourly : []
+  const hours = hourly
+    .filter((hour) => hour && num(hour.time) !== null)
+    .filter((hour) => nowSec === null || num(hour.time) >= nowSec)
+    .slice(0, 6)
+    .map((hour) => ({
+      time: num(hour.time),
+      temp: convert(hour.air_temperature),
+      precip: num(hour.precip_probability)
+    }))
 
   return {
     units: imperial ? 'imperial' : 'metric',
@@ -204,7 +217,8 @@ export function toForecastViewModel(payload, cfg) {
       sunrise: num(day.sunrise),
       sunset: num(day.sunset),
       conditions: day.conditions || ''
-    }))
+    })),
+    hours: hours
   }
 }
 

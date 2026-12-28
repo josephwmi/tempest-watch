@@ -51,6 +51,8 @@ export const TREND_MAX_GAP_S = 10 * 60
 // The phone caches a reading for a minute, a forecast for half an hour.
 export const CACHE_TTL_MS = 60000
 export const FORECAST_TTL_MS = 1800000
+// The watch asks the account's station list again after this long.
+export const STATIONS_TTL_MS = 600000
 // How often the open watch app asks for a fresh reading when auto refresh is on.
 export const AUTO_REFRESH_MS = 300000
 

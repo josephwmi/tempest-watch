@@ -23,6 +23,8 @@ const REF = {
     big: { m: 30, y: 110, h: 80, font: 62 },
     mid: { m: 40, y: 186, h: 34, font: 28 },
     small: { m: 40, y: 222, h: 30, font: 24 },
+    hourly: { m: 40, y: 254, h: 28, font: 20 },
+    stations: { m: 70, y: 108, h: 30, gap: 4, font: 20, count: 5 },
     status: { m: 50, y: 96, h: 130, font: 26 },
     retry: { w: 324, y: 240, h: 78, font: 28 },
     buttons: { w: 110, gap: 16, y: 296, h: 58, font: 26 },
@@ -42,6 +44,8 @@ const REF = {
     big: { m: 16, y: 110, h: 80, font: 62 },
     mid: { m: 16, y: 196, h: 34, font: 28 },
     small: { m: 16, y: 234, h: 30, font: 24 },
+    hourly: { m: 16, y: 264, h: 26, font: 20 },
+    stations: { m: 20, y: 108, h: 36, gap: 6, font: 20, count: 5 },
     status: { m: 20, y: 96, h: 150, font: 26 },
     retry: { w: 324, y: 256, h: 72, font: 28 },
     buttons: { w: 110, gap: 12, y: 330, h: 58, font: 26 },
@@ -52,7 +56,7 @@ const REF = {
   }
 }
 
-const TEXT_ROWS = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'note', 'supTitle', 'supBody']
+const TEXT_ROWS = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'hourly', 'status', 'note', 'supTitle', 'supBody']
 
 /**
  * @param {number} width   real screen width from getDeviceInfo()
@@ -104,6 +108,17 @@ export function computeLayout(width, height, round) {
     size: size
   }
 
+  const sm = X(ref.stations.m)
+  out.stations = {
+    x: sm,
+    y: Y(ref.stations.y),
+    w: width - 2 * sm,
+    h: Y(ref.stations.h),
+    gap: Y(ref.stations.gap),
+    font: F(ref.stations.font),
+    count: ref.stations.count
+  }
+
   return out
 }
 
@@ -111,5 +126,11 @@ export function computeLayout(width, height, round) {
 export function dotX(layout, i, count) {
   const first = Math.round((layout.width - (count - 1) * layout.dots.gap) / 2)
   return first + i * layout.dots.gap - Math.floor(layout.dots.size / 2)
+}
+
+// Rect of station button i on the station page.
+export function stationRow(layout, i) {
+  const s = layout.stations
+  return { x: s.x, y: s.y + i * (s.h + s.gap), w: s.w, h: s.h }
 }
 

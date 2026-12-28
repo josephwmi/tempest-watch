@@ -86,7 +86,11 @@ const FORECAST = {
       { day_start_local: 1654700000, air_temp_high: 25.4, air_temp_low: 15.1, precip_probability: 10, conditions: 'Partly cloudy' },
       { day_start_local: 1654786400, air_temp_high: 22.2, air_temp_low: 12.8, precip_probability: 20, conditions: 'Clear' }
     ],
-    hourly: [{ time: 1654700000, air_temperature: 18.2, precip_probability: 5 }]
+    hourly: [
+      { time: 1654700000, air_temperature: 18.2, precip_probability: 5 },
+      { time: 1654703600, air_temperature: 19.0, precip_probability: 5 },
+      { time: 1654707200, air_temperature: 20.5, precip_probability: 10 }
+    ]
   }
 }
 
@@ -256,6 +260,9 @@ const EN = {
   lastRefreshFailed: 'Last refresh failed',
   sunset: 'Sunset',
   daylight: 'Daylight',
+  lightningAlert: 'Lightning nearby',
+  stationsLoading: 'Loading stations...',
+  noStations: 'No stations found for this token.',
   timeoutHelp: "Tempest did not answer in time.\nThe phone's connection is slow."
 }
 
@@ -268,12 +275,17 @@ async function pageContext() {
   return { fmt, content }
 }
 
-test('pages: seven pages, every widget on exactly one page', async () => {
+test('pages: eight pages, every widget on exactly one page', async () => {
   const { content } = await pageContext()
-  assert.equal(content.PAGES, 7)
+  assert.equal(content.PAGES, 8)
+  assert.ok(content.PAGE.STATIONS === 6 && content.PAGE.SUPPORT === 7, 'station page sits before support')
   const seen = []
   for (let i = 0; i < content.PAGES; i++) {
     const widgets = content.pageWidgets(i)
+    if (i === content.PAGE.STATIONS) {
+      assert.deepEqual(widgets, [], 'the station page draws tappable rows, not text rows')
+      continue
+    }
     assert.ok(widgets.length > 0, 'page ' + i + ' has widgets')
     widgets.forEach((w) => {
       assert.ok(content.PAGE_WIDGETS.indexOf(w) !== -1, w + ' is a known widget')
@@ -379,12 +391,18 @@ test('api fixtures: the mapper reads the fields Tempest actually sends', async (
   const days = fmt.toForecastViewModel(forecast, { units: 'metric' })
   assert.equal(days.days.length, 2)
   assert.equal(days.days[0].high, 26.2)
-  assert.equal(days.days[0].precip, 10)
   assert.equal(days.days[1].conditions, 'Rain Likely')
   assert.equal(days.days[1].precip, 70)
+  assert.equal(days.hours.length, 4)
+  assert.equal(days.hours[0].temp, 24.4)
+  assert.equal(days.hours[0].precip, 5)
+  const firstHour = 1764568800 * 1000
+  const fromNow = fmt.toForecastViewModel(forecast, { units: 'metric' }, firstHour + 1000)
+  assert.deepEqual(fromNow.hours.map((h) => h.time), [1764572400, 1764576000, 1764579600])
   const fahrenheit = fmt.toForecastViewModel(forecast, { units: 'imperial' })
   assert.equal(fahrenheit.days[0].high, 79.2)
   assert.equal(fahrenheit.tempUnit, '\u00b0F')
+  assert.equal(fahrenheit.hours[0].temp, 75.9)
 })
 
 test('page 5: today and tomorrow from the forecast', async () => {
@@ -417,17 +435,38 @@ test('page 5: no forecast yet says so instead of showing blanks', async () => {
   assert.equal(d.big, '--')
   assert.equal(d.mid, 'No forecast yet.')
   assert.equal(d.small, 'Tap refresh to fetch.')
+  assert.equal(d.hourly, '')
 })
 
-test('shortcut card: the last reading and its age', async () => {
+test('page 5: the forecast shows the next three hours', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const forecast = {
+    tempUnit: '\u00b0C',
+    days: [{ start: 1654700000, high: 26, low: 15, precip: 10, conditions: 'Clear' }],
+    hours: [
+      { time: 1654700000 + 7 * 3600, temp: 24 },
+      { time: 1654700000 + 8 * 3600, temp: 26 },
+      { time: 1654700000 + 9 * 3600, temp: 27 },
+      { time: 1654700000 + 10 * 3600, temp: 25 }
+    ]
+  }
+  const d = content.describePage(content.PAGE.FORECAST, vm, { t, nowMs: NOW, forecast })
+  assert.equal(d.hourly, '08:00 26\u00b0  \u00b7  09:00 27\u00b0  \u00b7  10:00 25\u00b0')
+})
+
+test('shortcut card: temperature, feels-like, condition and age', async () => {
   const lr = await loadTree('utils/lastreading.js', ['utils'])
-  const snap = lr.snapshotOf({ temp: 23.6, tempUnit: '\u00b0C', updatedAt: 1000 })
-  const lines = lr.readingLines(snap, (1000 + 120) * 1000)
+  const snap = lr.snapshotOf({
+    temp: 23.6, tempUnit: '\u00b0C', feels: 25.1, feelsUnit: '\u00b0C', condition: 'daylight', updatedAt: 1000
+  })
+  const lines = lr.readingLines(snap, (1000 + 120) * 1000, undefined, { t })
   assert.equal(lines.big, '24\u00b0C')
-  assert.equal(lines.small, '2m ago')
+  assert.equal(lines.feels, 'Feels 25\u00b0C')
+  assert.equal(lines.small, 'Daylight \u00b7 2m ago')
   assert.equal(lines.stale, false)
   assert.equal(lr.readingLines(snap, (1000 + 3600) * 1000).stale, true)
-  assert.deepEqual(lr.readingLines(null, 0), { big: '--', small: '', stale: false })
+  assert.deepEqual(lr.readingLines(null, 0), { big: '--', feels: '', small: '', stale: false })
 
   // The card marks a reading stale at the page's own limit, not its own copy.
   const { STALE_AFTER_S } = await loadTree('utils/constants.js', ['utils'])
@@ -683,14 +722,21 @@ async function loadPage() {
   pkg('@zos/interaction', 'index.js')
   pkg('@zos/storage', 'index.js')
   put('node_modules/@zos/storage/index.js', [
-    'const store = new Map()',
     'export class LocalStorage {',
-    '  setItem(k, v) { store.set(k, v) }',
-    '  getItem(k, d) { return store.has(k) ? store.get(k) : d }',
-    '  removeItem(k) { return store.delete(k) }',
-    '  clear() { store.clear() }',
+    '  setItem(k, v) { globalThis.__pageStore.set(k, v) }',
+    '  getItem(k, d) { return globalThis.__pageStore.has(k) ? globalThis.__pageStore.get(k) : d }',
+    '  removeItem(k) { return globalThis.__pageStore.delete(k) }',
+    '  clear() { globalThis.__pageStore.clear() }',
     '}',
     'export const localStorage = new LocalStorage()'
+  ].join('\n'))
+
+  pkg('@zos/sensor', 'index.js')
+  put('node_modules/@zos/sensor/index.js', [
+    'export const VIBRATOR_SCENE_SHORT_LIGHT = 1',
+    'export class Vibrator {',
+    '  start(option) { globalThis.__vibrations.push(option) }',
+    '}'
   ].join('\n'))
 
   put('node_modules/@zos/interaction/index.js', [
@@ -713,7 +759,8 @@ async function loadPage() {
     type: 'module',
     exports: { './base-page': './base-page.js' }
   }))
-  put('node_modules/@zeppos/zml/base-page.js', 'export function BasePage(o) { return o }')
+  put('node_modules/@zeppos/zml/base-page.js',
+    'export function BasePage(o) { if (!o.request) o.request = () => Promise.resolve({}); return o }')
 
   for (const sub of ['utils', 'page']) {
     for (const f of fs.readdirSync(path.join(ROOT, sub))) {
@@ -725,6 +772,8 @@ async function loadPage() {
 
   globalThis.__t = t
   globalThis.__page = null
+  globalThis.__pageStore = new Map()
+  globalThis.__vibrations = []
   // The runtime's global Page() hands the options object straight back.
   globalThis.Page = (o) => { globalThis.__page = o }
   await import('file://' + path.join(dir, 'page', 'index.js').replace(/\\/g, '/'))
@@ -767,7 +816,7 @@ test('watch page: a failed refresh keeps the reading and marks it stale', async 
     assert.equal(w.note.props['P:TEXT'], EN.lastRefreshFailed)
     assert.equal(page.state.dots[0].props['P:VISIBLE'], true, 'paging still works')
 
-    page.showPage(6)
+    page.showPage(7)
     assert.equal(w.note.props['P:VISIBLE'], false, 'the support page stays clean')
     page.showPage(0)
 
@@ -812,6 +861,376 @@ test('watch page: a request that never answers times out and frees refresh', asy
   } finally {
     page.stopTimers()
   }
+})
+
+test('watch page: launch asks for weather and config together, and paints the cached screen', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const cached = Object.assign(pageView(fmt), { stationName: 'Backyard' })
+  globalThis.__pageStore.set('tempestCachedView', cached)
+  const calls = []
+  page.request = (req) => {
+    calls.push(req.method)
+    return new Promise(() => {})
+  }
+  try {
+    page.onInit()
+    assert.equal(calls[0], 'GET_WEATHER', 'the reading starts without waiting for config')
+    assert.equal(calls[1], 'GET_CONFIG')
+    assert.equal(page.state.view.stationName, 'Backyard', 'the cached screen is ready at once')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: pending station and check requests are only asked when flagged', async () => {
+  const page = await loadPage()
+  const calls = []
+  page.request = (req) => {
+    calls.push(req.method)
+    if (req.method === 'GET_CONFIG') {
+      return Promise.resolve({ config: PAGE_CFG, pendingTest: true, pendingStations: false })
+    }
+    return Promise.resolve({})
+  }
+  try {
+    page.onInit()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.ok(calls.includes('GET_PENDING_TEST'))
+    assert.ok(!calls.includes('GET_PENDING_STATIONS'), 'no empty station request at startup')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: the forecast is fetched only when a forecast page opens', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const calls = []
+  page.state.config = PAGE_CFG
+  page.request = (req) => {
+    calls.push(req.method)
+    if (req.method === 'GET_WEATHER') return Promise.resolve({ ok: true, config: PAGE_CFG, ...pageView(fmt) })
+    if (req.method === 'FETCH_FORECAST') {
+      return Promise.resolve({ ok: true, config: PAGE_CFG, tempUnit: '\u00b0F', days: [] })
+    }
+    return Promise.resolve({})
+  }
+  page.build()
+  try {
+    page.load(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.ok(!calls.includes('FETCH_FORECAST'), 'a reading refresh on page 1 does not fetch the forecast')
+    page.showPage(5)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.ok(calls.includes('FETCH_FORECAST'), 'opening the forecast page fetches it')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: the station page lists stations and switches on tap', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const calls = []
+  page.state.config = PAGE_CFG
+  page.state.view = pageView(fmt)
+  page.request = (req) => {
+    calls.push(req)
+    if (req.method === 'LIST_STATIONS') {
+      return Promise.resolve({
+        ok: true,
+        stations: [{ id: '12345', name: 'Backyard' }, { id: '999', name: 'Roof' }]
+      })
+    }
+    if (req.method === 'SET_STATION') {
+      return Promise.resolve({ ok: true, config: Object.assign({}, PAGE_CFG, { stationId: req.params.stationId }) })
+    }
+    if (req.method === 'GET_WEATHER') {
+      return Promise.resolve({ ok: false, error: 'NETWORK', message: 'No connection to Tempest' })
+    }
+    return Promise.resolve({})
+  }
+  page.build()
+  try {
+    page.showPage(6)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const btns = page.state.stationBtns
+    assert.equal(btns[0].props['P:VISIBLE'], true)
+    assert.equal(btns[0].props['P:TEXT'], '\u2713 Backyard')
+    assert.equal(btns[1].props['P:TEXT'], 'Roof')
+    btns[1].props.click_func()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const set = calls.find((c) => c.method === 'SET_STATION')
+    assert.ok(set, 'tapping a station sends SET_STATION')
+    assert.equal(set.params.stationId, '999')
+    assert.equal(page.state.config.stationId, '999')
+    assert.ok(calls.some((c) => c.method === 'GET_WEATHER'), 'the new station is fetched')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: lightning shows an amber line and vibrates once per new alert', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const storm = Object.assign(pageView(fmt), { strikesLastHour: 3, lastStrikeEpoch: OBS_TIME })
+  page.state.config = PAGE_CFG
+  page.build()
+  const w = page.state.widgets
+  try {
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, storm))
+    assert.equal(globalThis.__vibrations.length, 1, 'a new lightning alert vibrates once')
+    assert.equal(w.note.props['P:VISIBLE'], true)
+    assert.equal(w.note.props['P:TEXT'], 'Lightning nearby')
+    assert.equal(w.note.props['P:COLOR'], 0xffb74d, 'the alert line is amber')
+
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, storm))
+    assert.equal(globalThis.__vibrations.length, 1, 'the same alert does not vibrate again')
+
+    const nextStrike = Object.assign({}, storm, { lastStrikeEpoch: OBS_TIME + 60 })
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, nextStrike))
+    assert.equal(globalThis.__vibrations.length, 2, 'a newer strike is a new alert')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: an unchanged header is not set on the widget again', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.build()
+  const w = page.state.widgets
+  const view = pageView(fmt)
+  page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, view))
+  try {
+    let writes = 0
+    const original = w.cond.setProperty.bind(w.cond)
+    w.cond.setProperty = (key, value) => {
+      writes++
+      original(key, value)
+    }
+    page.refreshAge()
+    assert.equal(writes, 0, 'repainting the same header writes nothing')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: an unchanged reading does not write watch storage again', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const cfg = Object.assign({}, PAGE_CFG)
+  const view = pageView(fmt)
+  page.state.config = cfg
+  page.build()
+  try {
+    page.applyResult(Object.assign({ ok: true, config: cfg }, view))
+    let writes = 0
+    const original = globalThis.__pageStore.set.bind(globalThis.__pageStore)
+    globalThis.__pageStore.set = (key, value) => {
+      writes++
+      return original(key, value)
+    }
+    try {
+      page.applyResult(Object.assign({ ok: true, config: cfg }, view))
+      assert.equal(writes, 0, 'the same observation writes nothing to watch storage')
+    } finally {
+      globalThis.__pageStore.set = original
+    }
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a failed station switch shows its error under the list', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.state.view = pageView(fmt)
+  page.state.stations = [{ id: '12345', name: 'Backyard' }, { id: '999', name: 'Roof' }]
+  page.state.stationsAt = Date.now()
+  page.request = (req) => {
+    if (req.method === 'SET_STATION') {
+      return Promise.resolve({ ok: false, error: 'NETWORK', message: 'Station switch failed' })
+    }
+    return Promise.resolve({})
+  }
+  page.build()
+  try {
+    page.showPage(6)
+    const btns = page.state.stationBtns
+    btns[1].props.click_func()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const w = page.state.widgets
+    assert.equal(page.state.stationChanging, false)
+    assert.equal(page.state.stationsError, 'NETWORK')
+    assert.equal(w.note.props['P:VISIBLE'], true)
+    assert.equal(w.note.props['P:TEXT'], 'Station switch failed')
+    assert.equal(btns[1].props['P:VISIBLE'], true, 'the list stays usable after the error')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a station request that never answers times out', async (tc) => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.state.view = pageView(fmt)
+  page.state.stations = [{ id: '12345', name: 'Backyard' }, { id: '999', name: 'Roof' }]
+  page.state.stationsAt = Date.now()
+  page.request = () => new Promise(() => {})
+  tc.mock.timers.enable({ apis: ['setTimeout'] })
+  page.build()
+  try {
+    page.showPage(6)
+    page.state.stationBtns[1].props.click_func()
+    tc.mock.timers.tick(15000)
+    assert.equal(page.state.stationsError, 'TIMEOUT')
+    assert.equal(page.state.stationChanging, false)
+    assert.equal(page.state.widgets.note.props['P:TEXT'], EN.timeoutHelp)
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a token change clears the old account list and forecast', async () => {
+  const page = await loadPage()
+  page.state.config = PAGE_CFG
+  page.state.forecast = { units: 'imperial', tempUnit: '\u00b0F', days: [], hours: [] }
+  page.state.forecastAt = Date.now()
+  page.state.stations = [{ id: '12345', name: 'Backyard' }]
+  page.state.stationsAt = Date.now()
+  page.request = () => Promise.resolve({})
+  page.onCall({ params: { config: Object.assign({}, PAGE_CFG, { token: 'new-token' }) } })
+  assert.deepEqual(page.state.stations, [])
+  assert.equal(page.state.stationsAt, 0)
+  assert.equal(page.state.forecast, null)
+  page.stopTimers()
+})
+
+test('watch page: a late forecast reply cannot undo a units change', async () => {
+  const page = await loadPage()
+  const resolvers = []
+  page.state.config = PAGE_CFG
+  page.state.page = 5
+  page.request = (req) => {
+    if (req.method === 'FETCH_FORECAST') {
+      return new Promise((resolve) => resolvers.push(resolve))
+    }
+    return Promise.resolve({})
+  }
+  page.loadForecast(false)
+  page.onCall({ params: { config: Object.assign({}, PAGE_CFG, { units: 'metric' }) } })
+  assert.equal(page.state.config.units, 'metric')
+  assert.equal(resolvers.length, 2, 'the config change starts a fresh forecast request')
+  resolvers[0]({ ok: true, config: PAGE_CFG, units: 'imperial', tempUnit: '\u00b0F', days: [{ high: 70, low: 50 }], hours: [] })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(page.state.forecast, null, 'the old-unit forecast reply is dropped')
+  page.stopTimers()
+})
+
+test('watch page: a late reading reply cannot overwrite a new station', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.state.view = pageView(fmt)
+  page.state.stations = [{ id: '12345', name: 'Backyard' }, { id: '999', name: 'Roof' }]
+  page.state.stationsAt = Date.now()
+  const readings = []
+  page.request = (req) => {
+    if (req.method === 'SET_STATION') {
+      return Promise.resolve({ ok: true, config: Object.assign({}, PAGE_CFG, { stationId: '999' }) })
+    }
+    if (req.method === 'GET_WEATHER') {
+      return new Promise((resolve) => readings.push({ resolve: resolve }))
+    }
+    return Promise.resolve({})
+  }
+  page.build()
+  try {
+    page.showPage(6)
+    page.load(true)
+    assert.equal(readings.length, 1)
+    page.state.stationBtns[1].props.click_func()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(readings.length, 2, 'the new station starts its own reading request')
+    readings[0].resolve(Object.assign({ ok: true, config: PAGE_CFG }, pageView(fmt)))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(page.state.view, null, 'the old station reply is dropped')
+    assert.equal(page.state.loading, true, 'the new station reply is still awaited')
+    const roof = Object.assign(pageView(fmt), { stationId: '999', stationName: 'Roof' })
+    readings[1].resolve(Object.assign({ ok: true, config: Object.assign({}, PAGE_CFG, { stationId: '999' }) }, roof))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(page.state.view.stationName, 'Roof')
+    assert.equal(page.state.config.stationId, '999')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: the first resume keeps the startup request timeout armed', async (tc) => {
+  const page = await loadPage()
+  page.state.config = PAGE_CFG
+  page.request = () => new Promise(() => {})
+  tc.mock.timers.enable({ apis: ['setTimeout'] })
+  page.build()
+  try {
+    page.onInit()
+    page.onResume()
+    tc.mock.timers.tick(15000)
+    assert.equal(page.state.loading, false)
+    assert.equal(page.state.error, 'TIMEOUT')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: the cached screen keeps the token off the watch', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const cfg = Object.assign({}, PAGE_CFG, { token: 'secret-token' })
+  page.state.config = PAGE_CFG
+  page.request = () => Promise.resolve({})
+  page.build()
+  try {
+    page.applyResult(Object.assign({ ok: true, config: cfg }, pageView(fmt)))
+    const cached = globalThis.__pageStore.get('tempestCachedView')
+    assert.ok(cached, 'the view is cached for the next launch')
+    assert.equal(cached.stationName, 'Backyard')
+    assert.equal(cached.config, undefined)
+    assert.equal(cached.token, undefined)
+    assert.equal(cached.ok, undefined)
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('side service: GET_CONFIG reports pending work without consuming it', async () => {
+  await loadSideService(async () => ({ status: 200, body: JSON.stringify(SAMPLE) }))
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc' }))
+  let data = await ask('GET_CONFIG', {})
+  assert.equal(data.pendingTest, false)
+  assert.equal(data.pendingStations, false)
+  globalThis.__store.set('tempestPendingTest', JSON.stringify({ stationId: '12345', token: 'abc', at: Date.now() }))
+  data = await ask('GET_CONFIG', {})
+  assert.equal(data.pendingTest, true)
+  assert.equal(data.pendingStations, false)
+  assert.ok(globalThis.__store.has('tempestPendingTest'), 'GET_CONFIG leaves the request to be answered')
+})
+
+test('side service: SET_STATION updates the shared config', async () => {
+  await loadSideService(async () => ({ status: 200, body: JSON.stringify(SAMPLE) }))
+  globalThis.__store.set('tempestConfig', JSON.stringify({ stationId: '12345', token: 'abc', units: 'metric' }))
+  const data = await ask('SET_STATION', { stationId: '999' })
+  assert.equal(data.ok, true)
+  assert.equal(data.config.stationId, '999')
+  const stored = JSON.parse(globalThis.__settings.getItem('tempestConfig'))
+  assert.equal(stored.stationId, '999')
+  assert.equal(stored.token, 'abc')
+  assert.equal(stored.units, 'metric')
 })
 
 test('side service: the station picker lists what the token can read', async () => {
@@ -1162,7 +1581,7 @@ test('watch page: localized, swipeable and auto refreshing', () => {
   assert.match(src, /this\.state\.page === 0\) return false/)
 })
 
-test('watch page: the keys and crown page through the seven screens', () => {
+test('watch page: the keys and crown page through the screens', () => {
   const src = fs.readFileSync(path.join(ROOT, 'page/index.js'), 'utf8')
   assert.match(src, /onKey\(\{/, 'the watch keys are registered')
   assert.match(src, /offKey\(\)/, 'the key listener is released')
@@ -1209,12 +1628,13 @@ function insideScreen(r, s) {
 }
 
 test('layout: every widget fits on every supported screen', async () => {
-  const { computeLayout, dotX } = await loadEsm('page/metrics.js')
+  const { computeLayout, dotX, stationRow } = await loadEsm('page/metrics.js')
   for (const s of SCREENS) {
     const L = computeLayout(s.w, s.h, s.round)
-    const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'status', 'note', 'supTitle', 'supBody']
+    const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'hourly', 'status', 'note', 'supTitle', 'supBody']
       .map((n) => [n, L[n]])
       .concat([['retry', L.retry], ['prev', L.buttons.prev], ['refresh', L.buttons.refresh], ['next', L.buttons.next]])
+    for (let i = 0; i < L.stations.count; i++) rects.push(['station' + i, stationRow(L, i)])
     for (const [n, r] of rects) {
       assert.ok(insideScreen(r, s), `${n} off screen on ${s.name}: ${JSON.stringify(r)}`)
       assert.ok(Number.isInteger(r.x) && Number.isInteger(r.y) && Number.isInteger(r.w) && Number.isInteger(r.h), `${n} has whole pixels`)
@@ -1225,18 +1645,22 @@ test('layout: every widget fits on every supported screen', async () => {
     assert.ok(L.supBody.y + L.supBody.h <= prev.y, `support text runs into the buttons on ${s.name}`)
     assert.ok(L.dots.y + L.dots.size <= L.note.y, `the note overlaps the page dots on ${s.name}`)
     assert.ok(L.note.font >= 12, `the note is too small to read on ${s.name}`)
-    for (let i = 0; i < 7; i++) {
-      const d = { x: dotX(L, i, 7), y: L.dots.y, w: L.dots.size, h: L.dots.size }
+    assert.ok(L.hourly.y + L.hourly.h <= prev.y, `the hourly line runs into the buttons on ${s.name}`)
+    assert.ok(stationRow(L, L.stations.count - 1).y + L.stations.h <= prev.y, `station rows run into the buttons on ${s.name}`)
+    for (let i = 0; i < 8; i++) {
+      const d = { x: dotX(L, i, 8), y: L.dots.y, w: L.dots.size, h: L.dots.size }
       assert.ok(insideScreen(d, s), `dot ${i} off screen on ${s.name}`)
       if (s.round) assert.ok(insideCircle(d, s), `dot ${i} outside the round face on ${s.name}`)
     }
+    const tappable = [['retry', L.retry], ['prev', prev], ['refresh', refresh], ['next', next]]
+    for (let i = 0; i < L.stations.count; i++) tappable.push(['station' + i, stationRow(L, i)])
     if (s.round) {
       // Buttons are what you tap: none of their corners may fall off the round face.
-      for (const [n, r] of [['retry', L.retry], ['prev', prev], ['refresh', refresh], ['next', next]]) {
+      for (const [n, r] of tappable) {
         assert.ok(insideCircle(r, s), `${n} is cut off by the round face on ${s.name}`)
       }
     } else {
-      for (const [n, r] of [['retry', L.retry], ['prev', prev], ['refresh', refresh], ['next', next]]) {
+      for (const [n, r] of tappable) {
         assert.ok(insideRoundedRect(r, s), `${n} is cut off by the screen corner on ${s.name}`)
       }
     }
@@ -2146,7 +2570,7 @@ test('shortcut card: a snapshot from another version is not drawn', async () => 
   assert.equal(snap.v, lr.SNAPSHOT_VERSION)
   assert.equal(lr.readingLines(snap, 1000).big, '20\u00b0C')
   const old = Object.assign({}, snap, { v: lr.SNAPSHOT_VERSION - 1 })
-  assert.deepEqual(lr.readingLines(old, 1000), { big: '--', small: '', stale: false })
+  assert.deepEqual(lr.readingLines(old, 1000), { big: '--', feels: '', small: '', stale: false })
   assert.deepEqual(lr.trendsBetween(old, { wind: 1, windUnit: 'km/h' }, 1000), {})
 })
 
@@ -2272,6 +2696,49 @@ test('package: every settings string must be inside the shipped settings page', 
   const missing = v.checkSettingsI18n('{"en-US":{title:"Tempest weather station"}}', pairs, 'settings page')
   assert.equal(missing.length, 1)
   assert.match(missing[0], /units/)
+  // A single-quoted JS string escapes both the apostrophe and the quotes.
+  const frPo = 'msgid "whereToFind"\nmsgstr "Find \\"Station ID\\" at l\'ID"\n'
+  const frPairs = v.poStrings(frPo)
+  const frBundle = "whereToFind:'Find \"Station ID\" at l\\'ID'"
+  assert.deepEqual(v.checkSettingsI18n(frBundle, frPairs, 'settings page fr-FR'), [])
+})
+
+test('package: every locale on disk is declared in app.json', () => {
+  const v = require('./verify-build.cjs')
+  const app = { i18n: { 'en-US': {}, 'es-ES': {} }, defaultLanguage: 'en-US' }
+  assert.deepEqual(v.localeProblems(app, ['en-US', 'es-ES'], ['en-US', 'es-ES']), [])
+  const missing = v.localeProblems(app, ['en-US', 'es-ES', 'de-DE'], ['en-US', 'es-ES'])
+  assert.ok(missing.some((p) => p.indexOf('de-DE') !== -1 && p.indexOf('does not declare') !== -1))
+  const extra = v.localeProblems({ i18n: { 'en-US': {}, 'fr-FR': {} }, defaultLanguage: 'en-US' }, ['en-US'], ['en-US'])
+  assert.ok(extra.some((p) => p.indexOf('fr-FR') !== -1 && p.indexOf('missing') !== -1))
+  const noDefault = v.localeProblems({ i18n: { 'es-ES': {} }, defaultLanguage: 'en-US' }, ['en-US'], ['en-US'])
+  assert.ok(noDefault.some((p) => p.indexOf('defaultLanguage') !== -1))
+})
+
+test('package: every page string must be in the locale table each package ships', () => {
+  const v = require('./verify-build.cjs')
+  const po = 'msgid "title"\nmsgstr "Tempest weather station"\n\nmsgid "units"\nmsgstr "Units"\n\nmsgid "line"\nmsgstr "One\\nTwo"\n'
+  const pairs = v.poStrings(po)
+  // Build a btxt the way zeus does: count, offsets, then UTF-8 text.
+  const btxt = (texts) => {
+    const data = Buffer.concat(texts.map((text) => Buffer.from(text, 'utf8')))
+    const header = Buffer.alloc(4 + texts.length * 4)
+    header.writeUInt32BE(texts.length, 0)
+    let at = header.length
+    texts.forEach((text, i) => {
+      header.writeUInt32BE(at, 4 + i * 4)
+      at += Buffer.byteLength(text, 'utf8')
+    })
+    return Buffer.concat([header, data])
+  }
+  const good = btxt(['Tempest weather station', 'Units', 'One\nTwo'])
+  assert.deepEqual(v.btxtStrings(good), ['Tempest weather station', 'Units', 'One\nTwo'])
+  assert.deepEqual(v.checkPageLocale(good, pairs, 'page locale'), [])
+  const missing = v.checkPageLocale(btxt(['Tempest weather station', 'Units']), pairs, 'page locale')
+  assert.equal(missing.length, 1)
+  assert.match(missing[0], /line/)
+  const unreadable = v.checkPageLocale(Buffer.from([0, 0, 0, 5]), pairs, 'page locale')
+  assert.ok(unreadable.some((p) => p.indexOf('unreadable') !== -1))
 })
 
 test('package: the README describes the last verified build', () => {

@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'docs', 'screenshots')
 SIZE = 360
 SS = 4  # supersampling for smooth edges
-PAGES = 6  # page/content.js PAGES: the dots row must match the app
+PAGES = 8  # page/content.js PAGES: the dots row must match the app
 
 BG, TEXT, DIM, ACCENT, BTN = '#000000', '#ffffff', '#8a94a6', '#4dd0e1', '#1b2430'
 FONT = '/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-Regular.ttf'
