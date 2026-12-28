@@ -72,9 +72,10 @@ function enumKeys(source, name) {
 // string: each page, the condition/comfort/trend maps, and the empty states.
 async function pageKeys() {
   const dir = stage(['utils', 'page'])
-  const [content, format] = await Promise.all([
+  const [content, format, lastreading] = await Promise.all([
     import(pathToFileURL(path.join(dir, 'page/content.js')).href),
-    import(pathToFileURL(path.join(dir, 'utils/format.js')).href)
+    import(pathToFileURL(path.join(dir, 'utils/format.js')).href),
+    import(pathToFileURL(path.join(dir, 'utils/lastreading.js')).href)
   ])
   const source = fs.readFileSync(path.join(ROOT, 'page/content.js'), 'utf8')
   const seen = []
@@ -119,18 +120,37 @@ async function pageKeys() {
       { start: nowS + 86400, high: 21, low: 11, precip: 10, sunrise: 0, sunset: 0, conditions: 'Rain' }
     ]
   }
+  const history = {
+    stationId: '123', units: 'metric', tempUnit: '\u00b0C',
+    samples: [{ t: nowS - 3600, temp: 18 }, { t: nowS, temp: 22 }]
+  }
   for (let page = 0; page < content.PAGES; page++) {
     for (const variant of variants) content.describePage(page, variant, opts)
     content.describePage(page, vm, Object.assign({}, opts, { forecast: days }))
     content.describePage(page, vm, Object.assign({}, opts, { forecast: current }))
     content.describePage(page, vm, Object.assign({}, opts, { forecast: null }))
+    content.describePage(page, vm, Object.assign({}, opts, { history: history }))
   }
   content.describePage(content.PAGE.TEMP, null, opts)
 
   enumKeys(source, 'CONDITION_MSG').forEach((k) => content.conditionText(opts, k))
+  enumKeys(source, 'FORECAST_CONDITION_MSG').forEach((k) => content.forecastConditionText(opts, k))
   enumKeys(source, 'COMFORT_MSG').forEach((k) => content.comfortText(opts, k))
   enumKeys(source, 'TREND_MSG').forEach((k) => content.trendText(opts, k))
   content.conditionText(opts, null)
+
+  // The shortcut card's middle-line choices use the same page translation
+  // table, so drive every option through readingLines as well.
+  const snap = lastreading.snapshotOf(vm)
+  const cardSnap = Object.assign({}, snap, {
+    rainDay: 0.1, rainUnit: 'in', trend: 'rising'
+  })
+  for (const cardLine of ['feels', 'rain', 'wind', 'trend']) {
+    lastreading.readingLines(cardSnap, nowS * 1000, undefined, { t: opts.t, cardLine: cardLine })
+  }
+  lastreading.readingLines(Object.assign({}, cardSnap, { trend: 'falling' }), nowS * 1000, undefined, { t: opts.t, cardLine: 'trend' })
+  lastreading.readingLines(Object.assign({}, cardSnap, { trend: 'steady' }), nowS * 1000, undefined, { t: opts.t, cardLine: 'trend' })
+  lastreading.readingLines(Object.assign({}, cardSnap, { trend: '' }), nowS * 1000, undefined, { t: opts.t, cardLine: 'trend' })
   return seen
 }
 

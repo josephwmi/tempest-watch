@@ -40,14 +40,23 @@ msgstr "Metrisch (C, km/h, hPa, mm)"
 msgid "autoRefresh"
 msgstr "Aktualisieren, solange geöffnet"
 
-msgid "autoOn"
-msgstr "Ein (alle 5 Minuten)"
-
 msgid "autoOff"
 msgstr "Aus (nur Aktualisieren-Taste)"
 
+msgid "auto1"
+msgstr "Alle 1 Minute"
+
+msgid "auto5"
+msgstr "Alle 5 Minuten"
+
+msgid "auto15"
+msgstr "Alle 15 Minuten"
+
+msgid "auto30"
+msgstr "Alle 30 Minuten"
+
 msgid "autoHint"
-msgstr "Wenn aktiviert, holt die Uhr alle fünf Minuten einen neuen Messwert, solange Tempest geöffnet ist. Schalte es aus, um Akku zu sparen, und aktualisiere mit der mittleren Taste."
+msgstr "Wähle, wie oft die Uhr bei geöffnetem Tempest neue Messwerte holt. Wähle Aus, um Akku zu sparen und den mittleren Knopf zu nutzen."
 
 msgid "savedStation"
 msgstr "Gespeichert. Stations-ID:"
@@ -68,7 +77,7 @@ msgid "tokenMissing"
 msgstr "(Zugriffstoken fehlt noch)"
 
 msgid "howToRead"
-msgstr "Auf der Uhr: Die große Zahl ist die aktuelle Temperatur. Mit < und > siehst du Wind, Luft (Luftfeuchtigkeit, Taupunkt, Luftdruck), Sonne/Regen, Sonnenauf-/-untergang, die Vorhersage mit den nächsten Stunden und deine Stationen. Die mittlere Taste lädt erneut."
+msgstr "Auf der Uhr: Die große Zahl ist die aktuelle Temperatur. Mit < und > siehst du Wind, Luft (Luftfeuchte, Taupunkt, Druck), Sonne/Regen, Sonnenauf-/untergang, die Vorhersage mit den nächsten Stunden, den 24-Stunden-Verlauf und deine Stationen. Der mittlere Knopf lädt neu."
 
 msgid "swipeHint"
 msgstr "Wische in der Uhr-App nach unten, um zu aktualisieren, oder öffne die App erneut."
@@ -81,3 +90,60 @@ msgstr "Prüfung läuft… Öffne jetzt Tempest auf deiner Uhr. Das Ergebnis ers
 
 msgid "checkingShort"
 msgstr "Warte auf die Uhr…"
+
+msgid "tokenPlaceholder"
+msgstr "Persönliches Zugriffstoken eingeben"
+
+msgid "tokenPlaceholderSaved"
+msgstr "Gespeichertes Token ist verborgen. Neues eingeben zum Ersetzen."
+
+msgid "tokenHidden"
+msgstr "Das gespeicherte Token ist aus Sicherheitsgründen verborgen. Gib nur ein neues ein, um es zu ersetzen."
+
+msgid "clearToken"
+msgstr "Token löschen"
+
+msgid "tokenCleared"
+msgstr "Token gelöscht. Füge ein Token hinzu, um Messwerte zu laden."
+
+msgid "cardLine"
+msgstr "Mittlere Zeile der Kachel"
+
+msgid "cardFeels"
+msgstr "Gefühlte Temperatur"
+
+msgid "cardRain"
+msgstr "Regen heute"
+
+msgid "cardWind"
+msgstr "Wind"
+
+msgid "cardTrend"
+msgstr "Temperaturtrend"
+
+msgid "cardHint"
+msgstr "Wähle die Zeile zwischen großer Temperatur und Zustand auf der Kachel."
+
+msgid "backgroundAlerts"
+msgstr "Blitzwarnungen im Hintergrund"
+
+msgid "bgOff"
+msgstr "Aus"
+
+msgid "bgOn"
+msgstr "Ein (alle 15 Minuten)"
+
+msgid "bgHint"
+msgstr "Optional. Die Uhr fragt nach der Hintergrundberechtigung, sucht alle 15 Minuten nach neuen Blitzen und sendet eine Benachrichtigung mit Vibration. Das kostet mehr Akku. Öffne Tempest auf der Uhr einmal nach der Änderung, damit die Prüfung startet oder stoppt."
+
+msgid "clearData"
+msgstr "Gespeicherte Daten löschen"
+
+msgid "confirmClear"
+msgstr "Erneut tippen, um Einstellungen und Caches zu löschen"
+
+msgid "clearedData"
+msgstr "Einstellungen, Token und Telefon-Caches sind gelöscht."
+
+msgid "clearHint"
+msgstr "Lösche das Token oder alle Einstellungen und Telefon-Caches. Die Uhr liest die Änderung beim nächsten Öffnen."

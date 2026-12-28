@@ -1,0 +1,200 @@
+msgid "tempest"
+msgstr "Tempest"
+
+msgid "fetching"
+msgstr "Tempestから取得中..."
+
+msgid "noStationHelp"
+msgstr "ステーションIDが未設定です。\nZepp > プロフィール > Tempest を開き\nステーションIDを入力してください。"
+
+msgid "noTokenHelp"
+msgstr "アクセストークンが未設定です。\nZepp > プロフィール > Tempest を開き\nトークンを入力してください。"
+
+msgid "authHelp"
+msgstr "Tempestがトークンを拒否しました。\nアプリ設定で確認してください。"
+
+msgid "badStationHelp"
+msgstr "ステーションIDが見つかりません。\nアプリ設定で確認してください。"
+
+msgid "badDataHelp"
+msgstr "ステーションからデータがありません。\nTempestはオンラインですか？"
+
+msgid "timeoutHelp"
+msgstr "Tempestが時間内に応答しません。\nスマホの通信が遅いようです。"
+
+msgid "unreachable"
+msgstr "Tempestに接続できません。"
+
+msgid "noReading"
+msgstr "まだデータがありません。\n更新ボタンをタップしてください。"
+
+msgid "retry"
+msgstr "再試行"
+
+msgid "feels"
+msgstr "体感"
+
+msgid "gust"
+msgstr "突風"
+
+msgid "dewPoint"
+msgstr "露点"
+
+msgid "trendRising"
+msgstr "上昇"
+
+msgid "trendFalling"
+msgstr "下降"
+
+msgid "trendSteady"
+msgstr "安定"
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "今日の雨"
+
+msgid "lightning"
+msgstr "雷"
+
+msgid "lastHour"
+msgstr "直近1時間"
+
+msgid "lastStrike"
+msgstr "最後の落雷"
+
+msgid "solar"
+msgstr "日射"
+
+msgid "sunset"
+msgstr "日の入り"
+
+msgid "daylight"
+msgstr "日照"
+
+msgid "today"
+msgstr "今日"
+
+msgid "tomorrow"
+msgstr "明日"
+
+msgid "noForecast"
+msgstr "予報がありません。"
+
+msgid "tapRefresh"
+msgstr "更新をタップして取得。"
+
+msgid "stationFallback"
+msgstr "ステーション"
+
+msgid "stale"
+msgstr "古いデータ"
+
+msgid "lastRefreshFailed"
+msgstr "前回の更新に失敗"
+
+msgid "conditionThunderstorm"
+msgstr "雷雨"
+
+msgid "conditionRaining"
+msgstr "雨"
+
+msgid "conditionDaylight"
+msgstr "昼"
+
+msgid "conditionDuskDawn"
+msgstr "夕方 / 夜明け"
+
+msgid "conditionNight"
+msgstr "夜"
+
+msgid "comfortStayIn"
+msgstr "室内へ"
+
+msgid "comfortExtreme"
+msgstr "極端"
+
+msgid "comfortMuggy"
+msgstr "蒸し暑い"
+
+msgid "comfortBitterWind"
+msgstr "冷たい風"
+
+msgid "comfortPleasant"
+msgstr "快適"
+
+msgid "comfortChilly"
+msgstr "肌寒い"
+
+msgid "comfortMild"
+msgstr "穏やか"
+
+msgid "lightningAlert"
+msgstr "近くで雷"
+
+msgid "stationsLoading"
+msgstr "ステーションを読み込み中..."
+
+msgid "noStations"
+msgstr "このトークンでステーションが見つかりません。"
+
+msgid "supportText"
+msgstr "ダウンロードありがとうございます！ 寄付: CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "他のステーション"
+
+msgid "rain"
+msgstr "雨"
+
+msgid "wind"
+msgstr "風"
+
+msgid "trend"
+msgstr "傾向"
+
+msgid "noHistory"
+msgstr "履歴はまだありません。"
+
+msgid "historyHint"
+msgstr "アプリを開いたままにすると記録されます。"
+
+msgid "history24h"
+msgstr "過去24時間"
+
+msgid "historyReadings"
+msgstr "記録数"
+
+msgid "fcClear"
+msgstr "快晴"
+
+msgid "fcFair"
+msgstr "晴れ"
+
+msgid "fcPartlyCloudy"
+msgstr "晴れ時々曇り"
+
+msgid "fcCloudy"
+msgstr "曇り"
+
+msgid "fcDrizzle"
+msgstr "霧雨"
+
+msgid "fcRain"
+msgstr "雨"
+
+msgid "fcShowers"
+msgstr "にわか雨"
+
+msgid "fcSnow"
+msgstr "雪"
+
+msgid "fcFog"
+msgstr "霧"
+
+msgid "fcWindy"
+msgstr "強風"
+
+msgid "fcSevere"
+msgstr "荒天"

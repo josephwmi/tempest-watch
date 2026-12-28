@@ -69,6 +69,8 @@
   .w-big { left: 16.3px; width: 227.5px; top: 59.6px; height: 43.3px; line-height: 43.3px; font-size: 33.6px; }
   .w-mid { left: 21.7px; width: 216.7px; top: 100.8px; font-size: 15.2px; color: var(--accent); }
   .w-small { left: 21.7px; width: 216.7px; top: 120.3px; font-size: 13px; color: var(--dim); }
+  .w-bar { border-radius: 2px; }
+  .w-hourly { color: var(--dim); white-space: nowrap; }
 
   /* Status block (no reading yet) and the support note: both wrap and centre. */
   .w-status, .w-note {
@@ -85,7 +87,7 @@
     display: flex; align-items: center; justify-content: center; font-size: 14.1px; color: #fff;
   }
 
-  /* Eight page dots, centred under the buttons. */
+  /* Nine page dots, centred under the buttons. */
   .dots { left: 0; width: 100%; top: 205.8px; display: flex; justify-content: center; gap: 9.75px; }
   .dots i { width: 3.3px; height: 3.3px; border-radius: 50%; background: var(--btn); }
   .dots i.on { background: var(--accent); }
@@ -137,16 +139,16 @@
       <h1>Tempest — Amazfit Balance 2</h1>
       <p>
         Live conditions from a WeatherFlow Tempest station, on your wrist.
-        <b>Round 480 × 480 AMOLED</b>, Zepp OS 5, version 2.10.0.
-        Eight screens you swipe through: temperature, wind, air, sun and rain, sunrise and sunset, forecast, stations, support.
-        The watch page and phone settings ship in English, Spanish, German, French and Brazilian Portuguese.
+        <b>Round 480 × 480 AMOLED</b>, Zepp OS 5, version 2.11.0.
+        Nine screens you swipe through: temperature, wind, air, sun and rain, sunrise and sunset, forecast, history, stations, support.
+        The watch page and phone settings ship in English, Spanish, German, French, Brazilian Portuguese, Italian, Japanese, Korean and Simplified Chinese.
         The watch has no internet: the phone fetches, the watch draws.
       </p>
     </div>
   </header>
 
   <section>
-    <h2>The eight screens</h2>
+    <h2>The nine screens</h2>
     <div class="screens">
 <!-- screens:start -->
       <div class="screen">
@@ -156,7 +158,7 @@
           <div class="w-temp">24°C</div>
           <div class="w-feels">Feels 25°C  ·  Pleasant</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>1 · Temperature</b>What you leave it on. Condition and age above, comfort word under the number.</div>
       </div>
@@ -169,7 +171,7 @@
           <div class="w-mid">NW  ·  315°</div>
           <div class="w-small">Gust 18.4 km/h</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>2 · Wind</b>Average, compass direction with degrees, and the gust.</div>
       </div>
@@ -182,7 +184,7 @@
           <div class="w-mid">Dew point 15°C</div>
           <div class="w-small">1013.2 hPa  ·  Rising</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>3 · Air</b>Humidity, dew point, pressure with its rising or falling word.</div>
       </div>
@@ -195,7 +197,7 @@
           <div class="w-mid">Rain today 2.4 mm</div>
           <div class="w-small">Lightning: 3 in the last hour  ·  12 km</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+          <div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>4 · Sun, rain, lightning</b>The last line becomes a strike count with its distance during a storm; otherwise it is the solar reading.</div>
       </div>
@@ -208,7 +210,7 @@
           <div class="w-mid">Sunset 16:00</div>
           <div class="w-small">Daylight 9h 00m</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="cap"><b>5 · Sunrise and sunset</b>The station's own clock times for today, and how much daylight the day has.</div>
       </div>
@@ -220,11 +222,36 @@
           <div class="w-big">26°C / 15°C</div>
           <div class="w-mid">Today  ·  Partly cloudy  ·  10%</div>
           <div class="w-small">Tomorrow 25° / 14°  ·  20%</div>
-          <div class="w-hourly" style="left:21.7px;width:216.7px;top:137.6px;font-size:10.8px">01:00 25°  ·  02:00 26°  ·  03:00 25°</div>
+          <div class="w-hourly" style="left:21.7px;width:216.7px;top:137.6px;font-size:10.8px">01:00 25° 5%  ·  02:00 26° 5%  ·  03:00 25° 10%</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>
         </div>
-        <div class="cap"><b>6 · Forecast</b>Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath, then the next hours.</div>
+        <div class="cap"><b>6 · Forecast</b>Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath, then the next hours with rain chance.</div>
+      </div>
+
+      <div class="screen">
+        <div class="watch">
+          <div class="w-title" style="top:20.6px">Backyard</div>
+          <div class="w-cond" style="top:37.9px">Daylight  ·  now</div>
+          <div class="w-big">24°C / 16°C</div>
+          <div class="w-mid">Last 24 hours</div>
+          <div class="w-small">Readings 12</div>
+          <div class="w-bar" style="left:73.1px;width:6.5px;top:148.4px;height:6.5px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:82.9px;width:6.5px;top:143.9px;height:11.0px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:92.6px;width:6.5px;top:140.4px;height:14.5px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:102.4px;width:6.5px;top:138.7px;height:16.3px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:112.1px;width:6.5px;top:138.9px;height:16.0px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:121.9px;width:6.5px;top:141.0px;height:13.9px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:131.6px;width:6.5px;top:144.2px;height:10.7px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:141.4px;width:6.5px;top:147.8px;height:7.1px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:151.1px;width:6.5px;top:150.7px;height:4.3px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:160.9px;width:6.5px;top:152.0px;height:2.9px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:170.6px;width:6.5px;top:151.3px;height:3.6px;background:var(--accent)"></div>
+          <div class="w-bar" style="left:180.4px;width:6.5px;top:148.8px;height:6.2px;background:var(--accent)"></div>
+          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div>
+        </div>
+        <div class="cap"><b>7 · History</b>Last 24 hours of readings saved on the watch: the high/low range and a small temperature bar chart.</div>
       </div>
 
       <div class="screen">
@@ -234,9 +261,9 @@
           <div class="w-line" style="left:37.9px;width:184.2px;top:58.5px;font-size:10.8px">✓ Backyard</div>
           <div class="w-line" style="left:37.9px;width:184.2px;top:76.9px;font-size:10.8px">Roof</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div>
         </div>
-        <div class="cap"><b>7 · Stations</b>Stations from your account. Tap one to switch; the current one is marked.</div>
+        <div class="cap"><b>8 · Stations</b>Stations from your account. Tap one to switch; the current one is marked. More than five stations page with the last row.</div>
       </div>
 
       <div class="screen">
@@ -245,9 +272,9 @@
           <div class="w-cond" style="top:37.9px">Daylight  ·  now</div>
           <div class="w-note">Thanks for downloading this app! To donate: CashApp: $JosephWMI</div>
           <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>
-          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+          <div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
         </div>
-        <div class="cap"><b>8 · Support</b>The thank-you note, shown exactly as written. Nothing is gated behind it.</div>
+        <div class="cap"><b>9 · Support</b>The thank-you note, shown exactly as written. Nothing is gated behind it.</div>
       </div>
 <!-- screens:end -->
     </div>
@@ -308,13 +335,16 @@ and enter your station ID.</div>
         <div class="phone">
           <div class="card">
             <h3>Tempest weather station</h3>
-            <p class="hint" style="margin:0">Enter the station ID of your own Tempest, or tap List my stations to pick from your account.</p>
+            <p class="hint" style="margin:0">Enter the station ID and a personal access token for your own Tempest. Both are required.</p>
             <div class="field"><span>Station ID</span><b>12345</b></div>
             <div class="field"><span>Personal access token (required)</span><b>&nbsp;</b></div>
+            <p class="hint">The saved token is hidden for safety. Type a new token only if you want to replace it.</p>
           </div>
           <div class="card">
             <div class="field" style="border:0;padding-top:0"><span>Units</span><b>Metric (C, km/h, hPa, mm)</b></div>
-            <div class="field" style="border:0;padding-bottom:0"><span>Refresh while open</span><b>On (every 5 minutes)</b></div>
+            <div class="field"><span>Refresh while open</span><b>Every 15 minutes</b></div>
+            <div class="field"><span>Shortcut card middle line</span><b>Rain today</b></div>
+            <div class="field" style="border:0;padding-bottom:0"><span>Lightning alerts in the background</span><b>Off</b></div>
           </div>
           <div class="card">
             <div class="cta">Test connection</div>
@@ -341,6 +371,7 @@ and enter your station ID.</div>
           <tr><td>Rain today, last hour</td><td><code>precip_accum_local_day</code>, <code>precip_accum_last_1hr</code></td></tr>
           <tr><td>Lightning count, distance</td><td><code>lightning_strike_count_last_1hr</code>, <code>lightning_strike_last_distance</code></td></tr>
           <tr><td>Daily forecast</td><td><code>better_forecast</code>: <code>air_temp_high</code>, <code>air_temp_low</code>, <code>conditions</code>, <code>precip_probability</code></td></tr>
+          <tr><td>Hourly forecast</td><td><code>better_forecast</code>: <code>hourly</code> time, temperature and <code>precip_probability</code></td></tr>
         </table>
       </div>
       <div class="note">
@@ -348,7 +379,11 @@ and enter your station ID.</div>
         <ul>
           <li>The watch has no internet. Every HTTP call happens in the phone's side service; the watch asks for a mapped view model.</li>
           <li>Readings are cached for 60 seconds, so opening the app is instant and a dropped connection shows the last good numbers with their age rather than an empty screen. The middle button forces a fetch.</li>
-          <li>With <b>Refresh while open</b> on (the default) the watch refetches every five minutes, and the "2m ago" line keeps counting up while the reading is on screen.</li>
+          <li>With <b>Refresh while open</b> you pick 1, 5, 15 or 30 minutes (5 is the default), or Off to save battery and use the middle button. The "2m ago" line keeps counting up while the reading is on screen.</li>
+          <li>The <b>History</b> screen keeps up to 24 hours of readings on the watch (the last 96 samples, cleared when the station or units change): the high and low for that window and a small 12-bar temperature chart.</li>
+          <li>The shortcut card middle line can show feels-like, today's rain, wind, or the temperature trend, picked on the phone.</li>
+          <li><b>Lightning alerts in the background</b> is opt-in. When turned on, the watch asks for the background permission once and checks every 15 minutes, with a vibration and notification for a new storm. Turn it off, or clear the station or token, to stop the check.</li>
+          <li>Forecast condition words come from the watch's own translations rather than fixed English text. The phone settings page never shows the saved token back in the input, offers a Clear token button, and clears settings and phone caches after a two-tap confirm.</li>
           <li>A failed fetch, or a reading more than fifteen minutes old, is labelled <b>Stale</b> in amber: Tempest reports about once a minute, so that much silence means something is wrong.</li>
           <li>The daily forecast is a second request to <code>better_forecast</code>, cached for half an hour and shown on its own screen. If it has not arrived yet the page says so.</li>
           <li>Tempest returns SI units only, so conversion to °F/mph/inHg/miles happens in <code>utils/format.js</code>, which is unit tested.</li>

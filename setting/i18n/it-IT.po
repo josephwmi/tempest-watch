@@ -1,0 +1,149 @@
+msgid "title"
+msgstr "Stazione meteo Tempest"
+
+msgid "intro"
+msgstr "Inserisci l'ID stazione e un token di accesso personale per la tua Tempest. Servono entrambi. L'app mostra temperatura, umidità, vento, pressione e pioggia dal tuo giardino."
+
+msgid "stationId"
+msgstr "ID stazione"
+
+msgid "token"
+msgstr "Token di accesso personale (obbligatorio)"
+
+msgid "listStations"
+msgstr "Elenca le mie stazioni"
+
+msgid "pickStation"
+msgstr "Stazione"
+
+msgid "stationsAsking"
+msgstr "Cerco le tue stazioni. Se non appare nulla, apri Tempest sull'orologio."
+
+msgid "pickStationHint"
+msgstr "Scegli una stazione sopra o digita il suo ID."
+
+msgid "oneStation"
+msgstr "Questo token può leggere una sola stazione."
+
+msgid "whereToFind"
+msgstr "Trova l'ID su tempestwx.com › Settings › Stations › (clicca la stazione) › Status › \"Station ID\". Crea il token su tempestwx.com › Settings › Data Authorizations › Create Token. Tempest rifiuta ogni richiesta senza token."
+
+msgid "units"
+msgstr "Unità"
+
+msgid "unitsImperial"
+msgstr "Imperiale (F, mph, inHg, in)"
+
+msgid "unitsMetric"
+msgstr "Metrico (C, km/h, hPa, mm)"
+
+msgid "autoRefresh"
+msgstr "Aggiorna mentre è aperto"
+
+msgid "autoOff"
+msgstr "Off (solo pulsante aggiorna)"
+
+msgid "auto1"
+msgstr "Ogni 1 minuto"
+
+msgid "auto5"
+msgstr "Ogni 5 minuti"
+
+msgid "auto15"
+msgstr "Ogni 15 minuti"
+
+msgid "auto30"
+msgstr "Ogni 30 minuti"
+
+msgid "autoHint"
+msgstr "Scegli ogni quanto l'orologio richiede una nuova lettura mentre Tempest è aperto. Scegli Off per risparmiare batteria e usare il pulsante centrale."
+
+msgid "savedStation"
+msgstr "Salvato. ID stazione:"
+
+msgid "notSetYet"
+msgstr "Nessuna stazione salvata."
+
+msgid "test"
+msgstr "Prova connessione"
+
+msgid "enterIdFirst"
+msgstr "Inserisci prima un ID stazione."
+
+msgid "enterTokenFirst"
+msgstr "Inserisci prima il token di accesso personale. Tempest lo richiede per ogni richiesta."
+
+msgid "tokenMissing"
+msgstr "(token di accesso mancante)"
+
+msgid "howToRead"
+msgstr "Sull'orologio: il numero grande è la temperatura attuale. Usa < e > per vedere vento, aria (umidità, punto di rugiada, pressione), sole/pioggia, alba/tramonto, le previsioni con le prossime ore, lo storico di 24 ore e le tue stazioni. Il pulsante centrale aggiorna."
+
+msgid "swipeHint"
+msgstr "Scorri verso il basso sull'app dell'orologio per aggiornare, oppure riaprila."
+
+msgid "errNoAnswer"
+msgstr "Nessuna risposta dal servizio del telefono. Verifica che l'orologio sia collegato all'app Zepp, poi tocca di nuovo Prova."
+
+msgid "checkingOnWatch"
+msgstr "Controllo… ora apri Tempest sull'orologio. Il risultato appare qui in pochi secondi."
+
+msgid "checkingShort"
+msgstr "Attendo l'orologio…"
+
+msgid "tokenPlaceholder"
+msgstr "Inserisci il token di accesso personale"
+
+msgid "tokenPlaceholderSaved"
+msgstr "Il token salvato è nascosto. Digita un nuovo token per sostituirlo."
+
+msgid "tokenHidden"
+msgstr "Il token salvato è nascosto per sicurezza. Digita un nuovo token solo per sostituirlo."
+
+msgid "clearToken"
+msgstr "Cancella token"
+
+msgid "tokenCleared"
+msgstr "Token cancellato. Aggiungi un token per ottenere letture."
+
+msgid "cardLine"
+msgstr "Riga centrale della scorciatoia"
+
+msgid "cardFeels"
+msgstr "Temperatura percepita"
+
+msgid "cardRain"
+msgstr "Pioggia oggi"
+
+msgid "cardWind"
+msgstr "Vento"
+
+msgid "cardTrend"
+msgstr "Andamento temperatura"
+
+msgid "cardHint"
+msgstr "Scegli la riga tra la temperatura grande e la condizione nella scorciatoia."
+
+msgid "backgroundAlerts"
+msgstr "Avvisi fulmini in background"
+
+msgid "bgOff"
+msgstr "Off"
+
+msgid "bgOn"
+msgstr "On (ogni 15 minuti)"
+
+msgid "bgHint"
+msgstr "Facoltativo. L'orologio chiede il permesso di background, cerca nuovi fulmini ogni 15 minuti e invia una notifica con vibrazione. Consuma più batteria. Apri Tempest sull'orologio una volta dopo la modifica per avviare o fermare il controllo."
+
+msgid "clearData"
+msgstr "Cancella dati salvati"
+
+msgid "confirmClear"
+msgstr "Tocca di nuovo per cancellare impostazioni e cache"
+
+msgid "clearedData"
+msgstr "Impostazioni, token e cache del telefono cancellati."
+
+msgid "clearHint"
+msgstr "Cancella il token oppure tutte le impostazioni e le cache del telefono. L'orologio legge la modifica alla prossima apertura."

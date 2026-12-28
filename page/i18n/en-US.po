@@ -1,8 +1,6 @@
 msgid "tempest"
 msgstr "Tempest"
 
-# Status and error text. `\n` starts a new line on the watch.
-
 msgid "fetching"
 msgstr "Fetching from Tempest..."
 
@@ -33,17 +31,11 @@ msgstr "No reading yet.\nTap the refresh button to fetch."
 msgid "retry"
 msgstr "Try again"
 
-# Page 1: temperature
-
 msgid "feels"
 msgstr "Feels"
 
-# Page 2: wind
-
 msgid "gust"
 msgstr "Gust"
-
-# Page 3: air
 
 msgid "dewPoint"
 msgstr "Dew point"
@@ -56,8 +48,6 @@ msgstr "Falling"
 
 msgid "trendSteady"
 msgstr "Steady"
-
-# Page 4: sun and rain
 
 msgid "uv"
 msgstr "UV"
@@ -77,17 +67,11 @@ msgstr "Last strike"
 msgid "solar"
 msgstr "Solar"
 
-# Page 8 is the support screen.
-
-# Page 5: sunrise and sunset
-
 msgid "sunset"
 msgstr "Sunset"
 
 msgid "daylight"
 msgstr "Daylight"
-
-# Page 6: forecast
 
 msgid "today"
 msgstr "Today"
@@ -100,8 +84,6 @@ msgstr "No forecast yet."
 
 msgid "tapRefresh"
 msgstr "Tap refresh to fetch."
-
-# The line above the numbers
 
 msgid "stationFallback"
 msgstr "Station"
@@ -157,7 +139,62 @@ msgstr "Loading stations..."
 msgid "noStations"
 msgstr "No stations found for this token."
 
-# Last page. The thank-you text; the "$" is literal.
-
 msgid "supportText"
 msgstr "Thanks for downloading this app! To donate: CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "More stations"
+
+msgid "rain"
+msgstr "Rain"
+
+msgid "wind"
+msgstr "Wind"
+
+msgid "trend"
+msgstr "Trend"
+
+msgid "noHistory"
+msgstr "No history yet."
+
+msgid "historyHint"
+msgstr "Keep the app open to build it."
+
+msgid "history24h"
+msgstr "Last 24 hours"
+
+msgid "historyReadings"
+msgstr "Readings"
+
+msgid "fcClear"
+msgstr "Clear"
+
+msgid "fcFair"
+msgstr "Fair"
+
+msgid "fcPartlyCloudy"
+msgstr "Partly cloudy"
+
+msgid "fcCloudy"
+msgstr "Cloudy"
+
+msgid "fcDrizzle"
+msgstr "Drizzle"
+
+msgid "fcRain"
+msgstr "Rain"
+
+msgid "fcShowers"
+msgstr "Showers"
+
+msgid "fcSnow"
+msgstr "Snow"
+
+msgid "fcFog"
+msgstr "Fog"
+
+msgid "fcWindy"
+msgstr "Windy"
+
+msgid "fcSevere"
+msgstr "Severe weather"

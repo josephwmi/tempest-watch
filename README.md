@@ -1,7 +1,7 @@
 # Tempest for Zepp OS (Amazfit)
 
-[![version](https://img.shields.io/badge/version-2.10.0-0d7ea8)](#)
-[![release](https://img.shields.io/badge/release-v2.10.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
+[![version](https://img.shields.io/badge/version-2.11.0-0d7ea8)](#)
+[![release](https://img.shields.io/badge/release-v2.11.0-2f6f4f)](https://github.com/josephwmi/tempest-watch/releases/latest)
 [![platform](https://img.shields.io/badge/Zepp%20OS-API%203.0%2B%20round%20%26%20square-4dd0e1)](#)
 
 A watch app that shows live conditions from your own **WeatherFlow Tempest**
@@ -11,8 +11,15 @@ gust, pressure and trend, UV, solar, rain today and lightning.
 - Watch UI: `page/index.js` (Zepp OS API_LEVEL 3.0+, `@zos/ui`) — runs on round and square Zepp OS watches; the layout comes from `page/metrics.js` and scales to the real screen size
 - Phone side service: `app-side/index.js` — all HTTP happens here, because the
   watch itself has no internet
-- Settings page: `setting/index.js` — the access token, the station (typed or picked
-  from the list your token can read), units and refresh
+- Settings page: `setting/index.js` — the access token (never shown back after saving),
+  the station (typed or picked from the list your token can read), units, auto-refresh
+  interval (1, 5, 15 or 30 minutes, or off), shortcut card line, background lightning
+  alerts, and a two-tap clear of saved data
+- Background lightning check: `app-service/index.js` — an opt-in device App Service
+  that checks every 15 minutes and sends a vibrating notification for a new storm
+  (`utils/bglightning.js`)
+- Reading history: `utils/history.js` — up to 24 hours of readings kept on the watch
+  for the History screen and its 12-bar chart
 - Mapping and unit conversion: `utils/format.js` (pure JS, unit tested)
 - Shortcut card: `app-widget/index.js` — the last reading on the negative screen;
   a card has no connection of its own, so it reads what the page stored
@@ -34,9 +41,10 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
   watch app is instant and a dropped connection shows the old numbers rather than
   an empty screen.
 - A fetch is only made if the cache is older than 60 seconds; the middle button on
-  the watch forces one. With **Refresh while open** on (the default) the watch also
-  refetches every five minutes, and the "2m ago" line keeps counting up while the
-  reading is on screen instead of freezing at the moment it arrived.
+  the watch forces one. With **Refresh while open** the watch also refetches on the
+  chosen interval — 1, 5, 15 or 30 minutes, 5 by default, or Off — and the "2m ago"
+  line keeps counting up while the reading is on screen instead of freezing at the
+  moment it arrived.
 - The daily forecast comes from Tempest's `better_forecast` endpoint, cached for
   half an hour and shown on its own screen. The watch asks for it when a screen
   that needs it opens, not on every reading refresh.
@@ -44,15 +52,23 @@ Watch app  ──request──▶  app-side (phone, in the Zepp app)
   then refreshes. Config and weather requests start together on launch.
 - Lightning in the last hour adds an amber "Lightning nearby" line under the dots,
   with one short vibration when it is a new alert.
-- The watch page and phone settings ship in English, Spanish, German, French and
-  Brazilian Portuguese.
+- The watch page and phone settings ship in English, Spanish, German, French,
+  Brazilian Portuguese, Italian, Japanese, Korean and Simplified Chinese. Forecast
+  condition words are translated too, instead of staying in English.
+- **Lightning alerts in the background** is opt-in (off by default). When on, the
+  watch asks for the background permission once and checks every 15 minutes for a
+  new storm, with a notification and vibration. The check stops when the setting is
+  off or the station or token is cleared. It uses more battery.
+- The phone settings never show the saved token back in the input. A **Clear token**
+  button removes just the token, and **Clear saved data** needs a second tap before
+  it clears settings and phone caches.
 - Errors are shown as words on the watch: no station set, no token set, token rejected, station
   not found, no reading, no connection.
 
 ## Screens on the watch
 
 Swipe left/right, tap `<` / `>`, press the up/down keys or turn the crown to page
-through eight screens; the dots at the bottom show which one you are on. A right
+through nine screens; the dots at the bottom show which one you are on. A right
 swipe on the first page closes the app, the way a back swipe does everywhere else
 in Zepp OS.
 
@@ -63,9 +79,10 @@ in Zepp OS.
 | 3 Air | humidity | dew point, pressure + trend arrow |
 | 4 Sun & rain | UV index | rain today (+ last hour), lightning count/distance or solar |
 | 5 Sunrise & sunset | sunrise | sunset, and how much daylight the day has |
-| 6 Forecast | today's high / low | today's conditions and rain chance, tomorrow's high/low, then the next three hours |
-| 7 Stations | your account's stations | tap a station to switch; the current one is marked |
-| 8 Support | the thank-you note | |
+| 6 Forecast | today's high / low | today's conditions (translated) and rain chance, tomorrow's high/low, then the next three hours with rain chance |
+| 7 History | 24-hour high / low | "Last 24 hours", reading count and a 12-bar temperature chart |
+| 8 Stations | your account's stations | tap a station to switch; the current one is marked. More than five stations page with the last row (4 per page plus a "More stations 1/N" row) |
+| 9 Support | the thank-you note | |
 
 | Round watch | Square watch |
 |:---:|:---:|
@@ -89,7 +106,7 @@ station rather than a shifted pair.
 (`page/metrics.js`) by `python3 scripts/make-screenshots.py`. The watch draws the
 text in its own font.)*
 
-The eight screens in `docs/app-preview.html` are written by `npm run preview`
+The nine screens in `docs/app-preview.html` are written by `npm run preview`
 (`scripts/make-preview.cjs`) from `page/content.js` and `utils/format.js`, so the
 numbers and words on that page are what the watch would show for its sample
 payload; edit the screen words there, never by hand. `npm run check` fails when
@@ -98,9 +115,11 @@ they no longer match.
 ## Shortcut card
 
 The card on the negative screen (`app-widget/index.js`) shows the last temperature,
-the feels-like temperature, the condition word and how long ago it arrived,
+a selectable middle line, the condition word and how long ago it arrived,
 turning the age amber once the reading is more than fifteen minutes old; tapping
-anywhere on the card opens the app.
+anywhere on the card opens the app. The middle line is chosen in phone settings:
+**Feels like** (the default), **Rain today**, **Wind**, or **The trend** (rising,
+falling or steady from the last two readings).
 
 A card has no connection of its own, so it draws the watch app's saved last
 reading rather than fetching one: after every successful update the page stores a
@@ -116,8 +135,8 @@ declared in `app.json`); without it the write is skipped and the card stays at
 
 The package is published as a public GitHub release, so there is nothing to host:
 
-- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.10.0>
-- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.10.0/tempest-watch-balance2.zab>
+- Release: <https://github.com/josephwmi/tempest-watch/releases/tag/v2.11.0>
+- Package: <https://github.com/josephwmi/tempest-watch/releases/download/v2.11.0/tempest-watch-balance2.zab>
 - QR: generate it once with `node scripts/make-qr.cjs <package link>`; it writes
   `docs/install-qr.png`, which is not committed because it is generated on demand.
 
@@ -146,9 +165,12 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
    pulls the number out). The list is fetched by the phone's
    side service, so if nothing appears, open Tempest on the watch once and the
    answer lands in the settings page a second later.
-4. Pick **imperial** or **metric**, and whether the watch should refresh every
-   five minutes while the app is open.
-5. Tap **Test connection** — it should come back with your station name and a
+4. Pick **imperial** or **metric**, and **Refresh while open**: every 1, 5, 15 or
+   30 minutes, or Off (the default is 5 minutes).
+5. Optionally pick the **Shortcut card middle line** (feels-like, rain today, wind
+   or trend) and turn on **Lightning alerts in the background** (off by default;
+   checks every 15 minutes, with a notification and vibration for a new storm).
+6. Tap **Test connection** — it should come back with your station name and a
    reading.
 
 ## Build and install
@@ -156,7 +178,7 @@ The short version: turn on developer mode (seven taps on the Zepp logo), put the
 ```bash
 npm install
 npm test          # mapping, side service, station picker, release rules, layout on every screen size, icons
-npx zeus build    # writes dist/1138029-Tempest-2.10.0-<timestamp>.zab
+npx zeus build    # writes dist/1138029-Tempest-2.11.0-<timestamp>.zab
 npm run verify    # opens the built .zab and checks it against app.json
 ```
 
@@ -214,7 +236,17 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
   not documented and was not assumed.
 - The observation endpoint has no sky-condition text ("partly cloudy"), so the
   one-line condition at the top is derived from rain, lightning, solar and UV.
-  The forecast screen shows Tempest's own condition words, which are English only.
+  The forecast screen maps Tempest's own condition words to translated strings;
+  a word it does not know is shown as Tempest sent it.
+- Background lightning alerts are a best-effort check every 15 minutes, not a
+  real-time strike alarm: Zepp OS can delay or stop background services. They need
+  the `device:os.bg_service` and `device:os.notification` permissions, which the
+  watch asks for only when you turn the setting on. The history screen is local to
+  the watch and covers only the readings the app has recorded while open (up to 96
+  samples in 24 hours).
+- Forecast, weather and settings are shown in English, Spanish, German, French,
+  Brazilian Portuguese, Italian, Japanese, Korean and Simplified Chinese. The new
+  languages need native review; see [docs/TRANSLATIONS.md](docs/TRANSLATIONS.md).
 - Forecast values are converted like the reading: `better_forecast` may answer in
   the station's own units, so `units.units_temp` is honoured before converting.
 - App ID `1138029` is the app ID registered in the Zepp developer console; the package,
@@ -228,7 +260,7 @@ The release file keeps its old name, `tempest-watch-balance2.zab`, so existing l
 
 ## Version and release
 
-Current version: **2.10.0** (`app.version` in `app.json`).
+Current version: **2.11.0** (`app.version` in `app.json`).
 Latest release: <https://github.com/josephwmi/tempest-watch/releases/latest>
 
 When you cut a new version, run `npm run release:prepare <next-version>`: it bumps
@@ -294,7 +326,7 @@ published package itself is wrong, re-cut that version from its tag instead of
 inventing a new one:
 
 ```bash
-gh workflow run release.yml --ref v2.10.0 -f republish=true
+gh workflow run release.yml --ref v2.11.0 -f republish=true
 ```
 
 That rebuilds and tests the tagged tree, then replaces the asset on the existing
@@ -324,4 +356,4 @@ cancellation, so a second run waits, re-checks, and skips if the first published
 
 ## Support screen
 
-The eighth and last screen is a static thank-you. In English it reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". The other languages show the same thank-you translated. Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.
+The ninth and last screen is a static thank-you. In English it reads exactly: "Thanks for downloading this app! To donate: CashApp: $JosephWMI". The other languages show the same thank-you translated. Nothing is locked and there is no payment code in the app. KiezelPay was removed in v2.0.0.

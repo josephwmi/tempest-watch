@@ -1,6 +1,9 @@
 import { gettext } from 'i18n'
 import {
+  CACHE_KEY,
+  CARD_LINES,
   DEFAULT_CONFIG,
+  FORECAST_CACHE_KEY,
   PENDING_KEY,
   PENDING_RESULT_KEY,
   SETTINGS_KEY,
@@ -86,6 +89,8 @@ function render(page) {
             page.state.cfg = normalizeConfig(
               Object.assign({}, page.state.cfg, { stationId: extractStationId(val) })
             )
+            page.state.notice = ''
+            page.state.confirmClear = false
             storeCfg(props, page.state.cfg)
             page.rerender()
           }
@@ -94,18 +99,45 @@ function render(page) {
       View({ style: { marginTop: '8px' } }, [
         TextInput({
           label: gettext('token'),
-          value: cfg.token,
+          // The saved token is never put back into the input. The field shows
+          // only what the user is typing now, so a glance at the phone cannot
+          // read the saved secret.
+          value: page.state.tokenDraft,
+          placeholder: hasToken(cfg) ? gettext('tokenPlaceholderSaved') : gettext('tokenPlaceholder'),
           subStyle: { color: '#1a1a1a', fontSize: '15px' },
           onChange: (val) => {
+            page.state.tokenDraft = String(val || '')
             page.state.cfg = normalizeConfig(
               Object.assign({}, page.state.cfg, { token: String(val || '').trim() })
             )
+            page.state.stations = []
+            page.state.stationsNote = ''
+            page.state.notice = ''
+            page.state.confirmClear = false
             storeCfg(props, page.state.cfg)
             page.rerender()
           }
         })
-      ]      ),
+      ]),
+      hasToken(cfg)
+        ? Text({ style: hint }, [gettext('tokenHidden')])
+        : null,
       Text({ style: hint }, [gettext('whereToFind')]),
+      hasToken(cfg)
+        ? View({ style: { marginTop: '8px' } }, [
+            Button({
+              label: gettext('clearToken'),
+              style: {
+                fontSize: '13px',
+                borderRadius: '20px',
+                background: '#eef2f7',
+                color: '#3a4350',
+                width: '100%'
+              },
+              onClick: () => page.clearToken()
+            })
+          ])
+        : null,
       // A token can read more than one station, so offer the list instead of
       // asking the user to find an ID on the website.
       View({ style: { marginTop: '12px' } }, [
@@ -134,6 +166,8 @@ function render(page) {
                 page.state.cfg = normalizeConfig(
                   Object.assign({}, page.state.cfg, { stationId: extractStationId(val) })
                 )
+                page.state.notice = ''
+                page.state.confirmClear = false
                 storeCfg(props, page.state.cfg)
                 page.rerender()
               }
@@ -152,6 +186,8 @@ function render(page) {
         ],
         onChange: (val) => {
           page.state.cfg = normalizeConfig(Object.assign({}, page.state.cfg, { units: val }))
+          page.state.notice = ''
+          page.state.confirmClear = false
           storeCfg(props, page.state.cfg)
           page.rerender()
         }
@@ -159,21 +195,69 @@ function render(page) {
       View({ style: { marginTop: '10px' } }, [
         Select({
           label: gettext('autoRefresh'),
-          value: cfg.autoRefresh ? 'on' : 'off',
+          value: cfg.autoRefresh ? String(cfg.refreshMinutes) : 'off',
           options: [
-            { name: gettext('autoOn'), value: 'on' },
-            { name: gettext('autoOff'), value: 'off' }
+            { name: gettext('autoOff'), value: 'off' },
+            { name: gettext('auto1'), value: '1' },
+            { name: gettext('auto5'), value: '5' },
+            { name: gettext('auto15'), value: '15' },
+            { name: gettext('auto30'), value: '30' }
           ],
           onChange: (val) => {
+            const off = val === 'off'
             page.state.cfg = normalizeConfig(
-              Object.assign({}, page.state.cfg, { autoRefresh: val !== 'off' })
+              Object.assign({}, page.state.cfg, off
+                ? { autoRefresh: false }
+                : { autoRefresh: true, refreshMinutes: Number(val) })
             )
+            page.state.notice = ''
+            page.state.confirmClear = false
             storeCfg(props, page.state.cfg)
             page.rerender()
           }
         })
       ]),
-      Text({ style: hint }, [gettext('autoHint')])
+      Text({ style: hint }, [gettext('autoHint')]),
+      View({ style: { marginTop: '10px' } }, [
+        Select({
+          label: gettext('cardLine'),
+          value: CARD_LINES.indexOf(cfg.cardLine) !== -1 ? cfg.cardLine : 'feels',
+          options: [
+            { name: gettext('cardFeels'), value: 'feels' },
+            { name: gettext('cardRain'), value: 'rain' },
+            { name: gettext('cardWind'), value: 'wind' },
+            { name: gettext('cardTrend'), value: 'trend' }
+          ],
+          onChange: (val) => {
+            page.state.cfg = normalizeConfig(Object.assign({}, page.state.cfg, { cardLine: val }))
+            page.state.notice = ''
+            page.state.confirmClear = false
+            storeCfg(props, page.state.cfg)
+            page.rerender()
+          }
+        })
+      ]),
+      Text({ style: hint }, [gettext('cardHint')])
+    ]),
+    View({ style: card }, [
+      Select({
+        label: gettext('backgroundAlerts'),
+        value: cfg.backgroundAlerts ? 'on' : 'off',
+        options: [
+          { name: gettext('bgOff'), value: 'off' },
+          { name: gettext('bgOn'), value: 'on' }
+        ],
+        onChange: (val) => {
+          page.state.cfg = normalizeConfig(
+            Object.assign({}, page.state.cfg, { backgroundAlerts: val === 'on' })
+          )
+          page.state.notice = ''
+          page.state.confirmClear = false
+          storeCfg(props, page.state.cfg)
+          page.rerender()
+        }
+      }),
+      Text({ style: hint }, [gettext('bgHint')])
     ]),
     View({ style: card }, [
       Text({ style: body }, [savedLine]),
@@ -201,7 +285,22 @@ function render(page) {
             },
             [testLine]
           )
-        : null
+        : null,
+      page.state.notice ? Text({ style: hint }, [page.state.notice]) : null,
+      View({ style: { marginTop: '10px' } }, [
+        Button({
+          label: page.state.confirmClear ? gettext('confirmClear') : gettext('clearData'),
+          style: {
+            fontSize: '13px',
+            borderRadius: '20px',
+            background: page.state.confirmClear ? '#8a3b2f' : '#eef2f7',
+            color: page.state.confirmClear ? 'white' : '#3a4350',
+            width: '100%'
+          },
+          onClick: () => page.clearData()
+        })
+      ]),
+      Text({ style: hint }, [gettext('clearHint')])
     ]),
     View({ style: card }, [
       Text({ style: body }, [gettext('howToRead')]),
@@ -221,9 +320,64 @@ AppSettingsPage({
     stations: [],
     stationsAt: 0,
     stationsNote: '',
+    tokenDraft: '',
+    notice: '',
+    confirmClear: false,
     watchTimer: null,
     pollTimer: null
   },
+
+    // Remove the token without touching the station ID, units or caches. The
+    // field is blank again, so a typed draft cannot put the old token back.
+    clearToken() {
+      if (!this.state.props) return
+      this.state.cfg = normalizeConfig(Object.assign({}, this.state.cfg, { token: '' }))
+      this.state.tokenDraft = ''
+      this.state.testResult = ''
+      this.state.testOk = false
+      this.state.notice = gettext('tokenCleared')
+      this.state.stations = []
+      this.state.stationsNote = ''
+      storeCfg(this.state.props, this.state.cfg)
+      this.rerender()
+    },
+
+    // Two taps: clear everything this page stores, plus the phone-side caches,
+    // so a lost or shared phone can be reset without hunting for each key.
+    clearData() {
+      if (!this.state.props) return
+      if (!this.state.confirmClear) {
+        this.state.confirmClear = true
+        this.state.notice = ''
+        this.rerender()
+        return
+      }
+      this.state.cfg = normalizeConfig({})
+      this.state.tokenDraft = ''
+      this.state.confirmClear = false
+      this.state.testing = false
+      this.state.testOk = false
+      this.state.testResult = ''
+      this.state.stations = []
+      this.state.stationsAt = 0
+      this.state.stationsNote = ''
+      this.state.notice = gettext('clearedData')
+      this.clearWatchTimer()
+      this.stopPolling()
+      storeCfg(this.state.props, this.state.cfg)
+      for (const key of [
+        CACHE_KEY, FORECAST_CACHE_KEY, PENDING_KEY, PENDING_RESULT_KEY,
+        STATIONS_REQUEST_KEY, STATIONS_RESULT_KEY
+      ]) {
+        try {
+          this.state.props.settingsStorage.removeItem(key)
+        } catch (e) {
+          // keep clearing the remaining keys
+        }
+      }
+      this.startPolling()
+      this.rerender()
+    },
 
   rerender() {
     if (!this.state.props || !this.state.props.rerender) return
@@ -429,6 +583,9 @@ AppSettingsPage({
   build(props) {
     this.state.props = props
     this.state.cfg = readCfg(props)
+    // The settings app runs build() again on every storage change and on every
+    // rerender. Keep the token draft, notice and the two-tap confirm flag in
+    // state so a rebuild does not wipe them mid-action.
     // A result the watch app collected while the settings page was closed.
     this.readAnswer()
     this.readStations()

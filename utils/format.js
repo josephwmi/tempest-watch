@@ -222,6 +222,29 @@ export function toForecastViewModel(payload, cfg, nowMs) {
   }
 }
 
+// Forecast condition words arrive as English text. Map them to a translation
+// key; an unknown phrase is returned as '' so the caller can show it unchanged
+// instead of guessing.
+export function forecastConditionKey(text) {
+  const raw = String(text == null ? '' : text).toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!raw) return ''
+  if (/thunder|tstorm/.test(raw)) return 'conditionThunderstorm'
+  if (/tornado|hurricane|tropical|severe/.test(raw)) return 'fcSevere'
+  if (/freezing rain|sleet|ice/.test(raw)) return 'fcSnow'
+  if (/snow|flurr/.test(raw)) return 'fcSnow'
+  if (/drizzle/.test(raw)) return 'fcDrizzle'
+  if (/shower/.test(raw)) return 'fcShowers'
+  if (/rain/.test(raw)) return 'fcRain'
+  if (/fog|mist/.test(raw)) return 'fcFog'
+  if (/haze|smoke/.test(raw)) return 'fcFog'
+  if (/wind|breez/.test(raw)) return 'fcWindy'
+  if (/partly/.test(raw)) return 'fcPartlyCloudy'
+  if (/cloud|overcast/.test(raw)) return 'fcCloudy'
+  if (/fair/.test(raw)) return 'fcFair'
+  if (/clear|sunny/.test(raw)) return 'fcClear'
+  return ''
+}
+
 // Translation key for the one-line condition at the top of the screen.
 // Tempest's observation endpoint has no sky-condition text, so this is derived
 // from rain, lightning, daylight and UV only.

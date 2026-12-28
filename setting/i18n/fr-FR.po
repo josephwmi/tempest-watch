@@ -40,14 +40,23 @@ msgstr "Métrique (C, km/h, hPa, mm)"
 msgid "autoRefresh"
 msgstr "Actualiser lorsque l'app est ouverte"
 
-msgid "autoOn"
-msgstr "Activé (toutes les 5 minutes)"
-
 msgid "autoOff"
 msgstr "Désactivé (bouton actualiser uniquement)"
 
+msgid "auto1"
+msgstr "Toutes les 1 minute"
+
+msgid "auto5"
+msgstr "Toutes les 5 minutes"
+
+msgid "auto15"
+msgstr "Toutes les 15 minutes"
+
+msgid "auto30"
+msgstr "Toutes les 30 minutes"
+
 msgid "autoHint"
-msgstr "Quand activé, la montre récupère une nouvelle mesure toutes les cinq minutes tant que Tempest est ouvert. Désactivez-le pour économiser la batterie et actualisez avec le bouton central."
+msgstr "Choisissez la fréquence de lecture quand Tempest est ouvert. Choisissez Désactivé pour économiser la batterie et utiliser le bouton central."
 
 msgid "savedStation"
 msgstr "Enregistré. ID de station :"
@@ -68,7 +77,7 @@ msgid "tokenMissing"
 msgstr "(jeton d'accès encore manquant)"
 
 msgid "howToRead"
-msgstr "Sur la montre : le grand nombre est la température actuelle. Utilisez < et > pour voir le vent, l'air (humidité, point de rosée, pression), soleil/pluie, lever/coucher du soleil, la prévision avec les prochaines heures et vos stations. Le bouton central recharge."
+msgstr "Sur la montre : le grand nombre est la température actuelle. Utilisez < et > pour voir le vent, l'air (humidité, point de rosée, pression), soleil/pluie, lever/coucher du soleil, les prévisions avec les prochaines heures, l'historique sur 24 heures et vos stations. Le bouton central actualise."
 
 msgid "swipeHint"
 msgstr "Tirez vers le bas dans l'app de la montre pour actualiser, ou rouvrez l'app."
@@ -81,3 +90,60 @@ msgstr "Vérification… ouvrez maintenant Tempest sur votre montre. Le résulta
 
 msgid "checkingShort"
 msgstr "En attente de la montre…"
+
+msgid "tokenPlaceholder"
+msgstr "Saisissez votre jeton d'accès personnel"
+
+msgid "tokenPlaceholderSaved"
+msgstr "Le jeton enregistré est masqué. Saisissez-en un nouveau pour le remplacer."
+
+msgid "tokenHidden"
+msgstr "Le jeton enregistré est masqué par sécurité. Saisissez-en un nouveau seulement pour le remplacer."
+
+msgid "clearToken"
+msgstr "Effacer le jeton"
+
+msgid "tokenCleared"
+msgstr "Jeton effacé. Ajoutez un jeton pour obtenir des relevés."
+
+msgid "cardLine"
+msgstr "Ligne centrale du raccourci"
+
+msgid "cardFeels"
+msgstr "Température ressentie"
+
+msgid "cardRain"
+msgstr "Pluie aujourd'hui"
+
+msgid "cardWind"
+msgstr "Vent"
+
+msgid "cardTrend"
+msgstr "Tendance de température"
+
+msgid "cardHint"
+msgstr "Choisissez la ligne entre la grande température et la condition sur le raccourci."
+
+msgid "backgroundAlerts"
+msgstr "Alertes d'éclairs en arrière-plan"
+
+msgid "bgOff"
+msgstr "Désactivé"
+
+msgid "bgOn"
+msgstr "Activé (toutes les 15 minutes)"
+
+msgid "bgHint"
+msgstr "Optionnel. La montre demande l'autorisation d'arrière-plan, cherche de nouveaux éclairs toutes les 15 minutes et envoie une notification avec vibration. Cela consomme plus de batterie. Ouvrez Tempest sur la montre une fois après ce changement pour démarrer ou arrêter la vérification."
+
+msgid "clearData"
+msgstr "Effacer les données enregistrées"
+
+msgid "confirmClear"
+msgstr "Appuyez encore pour effacer réglages et caches"
+
+msgid "clearedData"
+msgstr "Réglages, jeton et caches du téléphone effacés."
+
+msgid "clearHint"
+msgstr "Effacez le jeton ou tous les réglages et caches du téléphone. La montre lit le changement à la prochaine ouverture."

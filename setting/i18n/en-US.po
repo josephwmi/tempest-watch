@@ -40,14 +40,23 @@ msgstr "Metric (C, km/h, hPa, mm)"
 msgid "autoRefresh"
 msgstr "Refresh while open"
 
-msgid "autoOn"
-msgstr "On (every 5 minutes)"
-
 msgid "autoOff"
 msgstr "Off (refresh button only)"
 
+msgid "auto1"
+msgstr "Every 1 minute"
+
+msgid "auto5"
+msgstr "Every 5 minutes"
+
+msgid "auto15"
+msgstr "Every 15 minutes"
+
+msgid "auto30"
+msgstr "Every 30 minutes"
+
 msgid "autoHint"
-msgstr "When on, the watch fetches a new reading every five minutes while Tempest is open. Turn it off to save battery and update with the middle button instead."
+msgstr "Choose how often the watch fetches a new reading while Tempest is open. Pick Off to save battery and use the middle button instead."
 
 msgid "savedStation"
 msgstr "Saved. Station ID:"
@@ -68,7 +77,7 @@ msgid "tokenMissing"
 msgstr "(access token still missing)"
 
 msgid "howToRead"
-msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure), sun/rain, sunrise/sunset, the forecast with the next hours, and your stations. The middle button fetches again."
+msgstr "On the watch: the big number is the current temperature. Use < and > to see wind, air (humidity, dew point, pressure), sun/rain, sunrise/sunset, the forecast with the next hours, the 24-hour history, and your stations. The middle button fetches again."
 
 msgid "swipeHint"
 msgstr "Pull down on the watch app to refresh, or open the app again."
@@ -81,3 +90,60 @@ msgstr "Checking… now open Tempest on your watch. The result appears here with
 
 msgid "checkingShort"
 msgstr "Waiting for the watch…"
+
+msgid "tokenPlaceholder"
+msgstr "Enter your personal access token"
+
+msgid "tokenPlaceholderSaved"
+msgstr "Saved token is hidden. Type a new one to replace it."
+
+msgid "tokenHidden"
+msgstr "The saved token is hidden for safety. Type a new token only if you want to replace it."
+
+msgid "clearToken"
+msgstr "Clear token"
+
+msgid "tokenCleared"
+msgstr "Token cleared. Add a token to fetch readings."
+
+msgid "cardLine"
+msgstr "Shortcut card middle line"
+
+msgid "cardFeels"
+msgstr "Feels-like"
+
+msgid "cardRain"
+msgstr "Rain today"
+
+msgid "cardWind"
+msgstr "Wind"
+
+msgid "cardTrend"
+msgstr "Temperature trend"
+
+msgid "cardHint"
+msgstr "Choose the line between the big temperature and the condition on the shortcut card."
+
+msgid "backgroundAlerts"
+msgstr "Lightning alerts in the background"
+
+msgid "bgOff"
+msgstr "Off"
+
+msgid "bgOn"
+msgstr "On (checks every 15 minutes)"
+
+msgid "bgHint"
+msgstr "Opt-in. The watch asks for background permission, checks for new lightning every 15 minutes, and sends a notification with vibration. This uses more battery. Open Tempest on the watch once after changing this so the check starts or stops."
+
+msgid "clearData"
+msgstr "Clear saved data"
+
+msgid "confirmClear"
+msgstr "Tap again to clear settings and caches"
+
+msgid "clearedData"
+msgstr "Settings, token and phone caches are cleared."
+
+msgid "clearHint"
+msgstr "Clear the token, or clear all saved settings and phone caches. The watch reads the change on its next open."

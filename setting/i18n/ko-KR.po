@@ -1,0 +1,149 @@
+msgid "title"
+msgstr "Tempest 날씨 스테이션"
+
+msgid "intro"
+msgstr "내 Tempest의 스테이션 ID와 개인 액세스 토큰을 입력하세요. 둘 다 필요합니다. 시계 앱은 뒷마당의 기온, 습도, 바람, 기압, 비를 보여 줍니다."
+
+msgid "stationId"
+msgstr "스테이션 ID"
+
+msgid "token"
+msgstr "개인 액세스 토큰 (필수)"
+
+msgid "listStations"
+msgstr "내 스테이션 목록"
+
+msgid "pickStation"
+msgstr "스테이션"
+
+msgid "stationsAsking"
+msgstr "스테이션을 찾는 중입니다. 아무것도 안 보이면 시계에서 Tempest를 여세요."
+
+msgid "pickStationHint"
+msgstr "위에서 스테이션을 고르거나 ID를 입력하세요."
+
+msgid "oneStation"
+msgstr "이 토큰은 스테이션 하나를 읽을 수 있습니다."
+
+msgid "whereToFind"
+msgstr "ID는 tempestwx.com › Settings › Stations › (스테이션 클릭) › Status › \"Station ID\"에 있습니다. 토큰은 tempestwx.com › Settings › Data Authorizations › Create Token에서 만드세요. Tempest는 토큰 없는 요청을 거부합니다."
+
+msgid "units"
+msgstr "단위"
+
+msgid "unitsImperial"
+msgstr "야드파운드법 (F, mph, inHg, in)"
+
+msgid "unitsMetric"
+msgstr "미터법 (C, km/h, hPa, mm)"
+
+msgid "autoRefresh"
+msgstr "앱이 열린 동안 새로고침"
+
+msgid "autoOff"
+msgstr "끄기 (새로고침 버튼만)"
+
+msgid "auto1"
+msgstr "1분마다"
+
+msgid "auto5"
+msgstr "5분마다"
+
+msgid "auto15"
+msgstr "15분마다"
+
+msgid "auto30"
+msgstr "30분마다"
+
+msgid "autoHint"
+msgstr "Tempest가 열려 있는 동안 시계가 새 측정값을 가져오는 간격을 고르세요. 배터리를 아끼려면 끄기를 고르고 가운데 버튼으로 새로고침하세요."
+
+msgid "savedStation"
+msgstr "저장됨. 스테이션 ID:"
+
+msgid "notSetYet"
+msgstr "저장된 스테이션이 없습니다."
+
+msgid "test"
+msgstr "연결 테스트"
+
+msgid "enterIdFirst"
+msgstr "먼저 스테이션 ID를 입력하세요."
+
+msgid "enterTokenFirst"
+msgstr "먼저 개인 액세스 토큰을 입력하세요. 모든 요청에 필요합니다."
+
+msgid "tokenMissing"
+msgstr "(액세스 토큰 없음)"
+
+msgid "howToRead"
+msgstr "시계에서 큰 숫자는 현재 기온입니다. <와 >로 바람, 공기(습도, 이슬점, 기압), 해/비, 일출/일몰, 예보와 다음 시간대, 24시간 기록, 스테이션을 봅니다. 가운데 버튼은 다시 가져옵니다."
+
+msgid "swipeHint"
+msgstr "시계 앱을 아래로 당기거나 앱을 다시 열어 새로고침하세요."
+
+msgid "errNoAnswer"
+msgstr "휴대폰 서비스에서 응답이 없습니다. 시계가 Zepp 앱에 연결되어 있는지 확인하고 테스트를 다시 누르세요."
+
+msgid "checkingOnWatch"
+msgstr "확인 중… 이제 시계에서 Tempest를 여세요. 몇 초 안에 결과가 여기에 표시됩니다."
+
+msgid "checkingShort"
+msgstr "시계를 기다리는 중…"
+
+msgid "tokenPlaceholder"
+msgstr "개인 액세스 토큰 입력"
+
+msgid "tokenPlaceholderSaved"
+msgstr "저장된 토큰은 숨겨져 있습니다. 바꾸려면 새 토큰을 입력하세요."
+
+msgid "tokenHidden"
+msgstr "저장된 토큰은 안전을 위해 숨겨져 있습니다. 바꿀 때만 새 토큰을 입력하세요."
+
+msgid "clearToken"
+msgstr "토큰 지우기"
+
+msgid "tokenCleared"
+msgstr "토큰을 지웠습니다. 측정값을 받으려면 토큰을 추가하세요."
+
+msgid "cardLine"
+msgstr "바로가기 카드 가운데 줄"
+
+msgid "cardFeels"
+msgstr "체감 온도"
+
+msgid "cardRain"
+msgstr "오늘 비"
+
+msgid "cardWind"
+msgstr "바람"
+
+msgid "cardTrend"
+msgstr "기온 추세"
+
+msgid "cardHint"
+msgstr "바로가기 카드의 큰 기온과 날씨 사이에 표시할 줄을 고르세요."
+
+msgid "backgroundAlerts"
+msgstr "백그라운드 번개 알림"
+
+msgid "bgOff"
+msgstr "끄기"
+
+msgid "bgOn"
+msgstr "켜기 (15분마다 확인)"
+
+msgid "bgHint"
+msgstr "선택 사항입니다. 시계가 백그라운드 권한을 요청하고 15분마다 새 번개를 확인해 진동과 함께 알림을 보냅니다. 배터리를 더 사용합니다. 변경 후 시계에서 Tempest를 한 번 열어 확인을 시작하거나 멈추세요."
+
+msgid "clearData"
+msgstr "저장 데이터 지우기"
+
+msgid "confirmClear"
+msgstr "다시 눌러 설정과 캐시 지우기"
+
+msgid "clearedData"
+msgstr "설정, 토큰, 휴대폰 캐시를 지웠습니다."
+
+msgid "clearHint"
+msgstr "토큰을 지우거나 모든 설정과 휴대폰 캐시를 지웁니다. 시계는 다음에 열 때 변경을 읽습니다."

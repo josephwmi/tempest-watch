@@ -221,7 +221,14 @@ export class MessageBuilder extends EventBus {
   ) {
     super()
     initLogger()
-    this.isDevice = typeof __ZEPPOS__ !== 'undefined'
+    // This module is the device transport; the page uses ZML's copy and the
+    // App Service uses this one. The old check only knew the preview flag, so
+    // in a compiled App Service it thought it was on the phone. `ble` is the
+    // real give-away: only the device passes a BLE module with send/createConnect.
+    this.isDevice = typeof __ZEPPOS__ !== 'undefined' ||
+      typeof hmApp !== 'undefined' ||
+      typeof __$$R$$__ !== 'undefined' ||
+      !!(ble && typeof ble.send === 'function')
     this.isSide = !this.isDevice
 
     this.appId = appId

@@ -8,7 +8,7 @@ import { push } from '@zos/router'
 import { getText } from '@zos/i18n'
 import { log as Logger } from '@zos/utils'
 
-import { readLastReading } from '../utils/watchstore'
+import { readLastReading, readCardConfig } from '../utils/watchstore'
 import { readingLines } from '../utils/lastreading'
 
 const logger = Logger.getLogger('tempest-card')
@@ -93,7 +93,11 @@ AppWidget({
 
   refresh() {
     try {
-      const lines = readingLines(readLastReading(), Date.now(), undefined, { t: getText })
+      const cardConfig = readCardConfig()
+      const lines = readingLines(readLastReading(), Date.now(), undefined, {
+        t: getText,
+        cardLine: cardConfig && cardConfig.cardLine
+      })
       if (this.state.big) this.state.big.setProperty(prop.TEXT, lines.big)
       if (this.state.feels) this.state.feels.setProperty(prop.TEXT, lines.feels)
       if (!this.state.small) return

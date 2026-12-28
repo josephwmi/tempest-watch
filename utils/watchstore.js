@@ -5,8 +5,11 @@
 import { LocalStorage } from '@zos/storage'
 
 import { LAST_READING_KEY, snapshotOf } from './lastreading'
+import { HISTORY_KEY, addHistorySample } from './history'
+import { BG_ALERT_KEY } from './bglightning'
 
 const VIEW_KEY = 'tempestCachedView'
+const CARD_CONFIG_KEY = 'tempestCardConfig'
 
 let store = null
 
@@ -15,8 +18,8 @@ function storage() {
   return store
 }
 
-export function saveLastReading(view) {
-  const snap = snapshotOf(view)
+export function saveLastReading(view, extra) {
+  const snap = snapshotOf(view, extra)
   if (!snap) return
   try {
     storage().setItem(LAST_READING_KEY, snap)
@@ -73,6 +76,81 @@ export function readCachedView() {
 export function clearCachedView() {
   try {
     storage().removeItem(VIEW_KEY)
+  } catch (e) {
+    // nothing else to do
+  }
+}
+
+// The shortcut card reads this small watch-local copy of the phone's choice so
+// it never needs a connection of its own.
+export function saveCardConfig(cardLine) {
+  try {
+    storage().setItem(CARD_CONFIG_KEY, { cardLine: cardLine || 'feels' })
+  } catch (e) {
+    // nothing else to do
+  }
+}
+
+
+export function readCardConfig() {
+  try {
+    const cfg = storage().getItem(CARD_CONFIG_KEY, null)
+    return cfg && typeof cfg === 'object' ? cfg : null
+  } catch (e) {
+    return null
+  }
+}
+
+export function readHistory() {
+  try {
+    const history = storage().getItem(HISTORY_KEY, null)
+    return history && typeof history === 'object' ? history : null
+  } catch (e) {
+    return null
+  }
+}
+
+// Returns the stored history; an unchanged sample is not written again.
+export function recordHistory(view) {
+  const current = readHistory()
+  const next = addHistorySample(current, view)
+  if (next && next !== current) {
+    try {
+      storage().setItem(HISTORY_KEY, next)
+    } catch (e) {
+      // history is best effort
+    }
+  }
+  return next || current
+}
+
+export function clearHistory() {
+  try {
+    storage().removeItem(HISTORY_KEY)
+  } catch (e) {
+    // nothing else to do
+  }
+}
+
+export function readBackgroundAlertState() {
+  try {
+    return storage().getItem(BG_ALERT_KEY, null)
+  } catch (e) {
+    return null
+  }
+}
+
+export function saveBackgroundAlertState(state) {
+  try {
+    storage().setItem(BG_ALERT_KEY, state)
+  } catch (e) {
+    // nothing else to do
+  }
+}
+
+export function clearBackgroundAlertState() {
+  try {
+    storage().removeItem(BG_ALERT_KEY)
   } catch (e) {
     // nothing else to do
   }

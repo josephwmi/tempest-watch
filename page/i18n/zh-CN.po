@@ -1,0 +1,200 @@
+msgid "tempest"
+msgstr "Tempest"
+
+msgid "fetching"
+msgstr "正在从 Tempest 获取..."
+
+msgid "noStationHelp"
+msgstr "未设置站点。\n打开 Zepp > 我的 > Tempest\n并输入站点 ID。"
+
+msgid "noTokenHelp"
+msgstr "未设置访问令牌。\n打开 Zepp > 我的 > Tempest\n并输入令牌。"
+
+msgid "authHelp"
+msgstr "Tempest 拒绝了令牌。\n请在应用设置中检查。"
+
+msgid "badStationHelp"
+msgstr "找不到该站点 ID。\n请在应用设置中检查。"
+
+msgid "badDataHelp"
+msgstr "站点没有发送读数。\nTempest 在线吗？"
+
+msgid "timeoutHelp"
+msgstr "Tempest 未及时响应。\n手机连接较慢。"
+
+msgid "unreachable"
+msgstr "无法连接 Tempest。"
+
+msgid "noReading"
+msgstr "还没有读数。\n点击刷新按钮获取。"
+
+msgid "retry"
+msgstr "重试"
+
+msgid "feels"
+msgstr "体感"
+
+msgid "gust"
+msgstr "阵风"
+
+msgid "dewPoint"
+msgstr "露点"
+
+msgid "trendRising"
+msgstr "上升"
+
+msgid "trendFalling"
+msgstr "下降"
+
+msgid "trendSteady"
+msgstr "稳定"
+
+msgid "uv"
+msgstr "紫外线"
+
+msgid "rainToday"
+msgstr "今日降雨"
+
+msgid "lightning"
+msgstr "闪电"
+
+msgid "lastHour"
+msgstr "最近一小时"
+
+msgid "lastStrike"
+msgstr "上次雷击"
+
+msgid "solar"
+msgstr "日照"
+
+msgid "sunset"
+msgstr "日落"
+
+msgid "daylight"
+msgstr "日照"
+
+msgid "today"
+msgstr "今天"
+
+msgid "tomorrow"
+msgstr "明天"
+
+msgid "noForecast"
+msgstr "还没有预报。"
+
+msgid "tapRefresh"
+msgstr "点击刷新获取。"
+
+msgid "stationFallback"
+msgstr "站点"
+
+msgid "stale"
+msgstr "已过期"
+
+msgid "lastRefreshFailed"
+msgstr "上次刷新失败"
+
+msgid "conditionThunderstorm"
+msgstr "雷暴"
+
+msgid "conditionRaining"
+msgstr "下雨"
+
+msgid "conditionDaylight"
+msgstr "白天"
+
+msgid "conditionDuskDawn"
+msgstr "黄昏 / 黎明"
+
+msgid "conditionNight"
+msgstr "夜晚"
+
+msgid "comfortStayIn"
+msgstr "待在室内"
+
+msgid "comfortExtreme"
+msgstr "极端"
+
+msgid "comfortMuggy"
+msgstr "闷热"
+
+msgid "comfortBitterWind"
+msgstr "寒风"
+
+msgid "comfortPleasant"
+msgstr "舒适"
+
+msgid "comfortChilly"
+msgstr "偏冷"
+
+msgid "comfortMild"
+msgstr "温和"
+
+msgid "lightningAlert"
+msgstr "附近有闪电"
+
+msgid "stationsLoading"
+msgstr "正在加载站点..."
+
+msgid "noStations"
+msgstr "该令牌没有可用站点。"
+
+msgid "supportText"
+msgstr "感谢下载本应用！捐赠：CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "更多站点"
+
+msgid "rain"
+msgstr "雨"
+
+msgid "wind"
+msgstr "风"
+
+msgid "trend"
+msgstr "趋势"
+
+msgid "noHistory"
+msgstr "还没有历史记录。"
+
+msgid "historyHint"
+msgstr "保持应用打开即可积累。"
+
+msgid "history24h"
+msgstr "最近 24 小时"
+
+msgid "historyReadings"
+msgstr "读数次数"
+
+msgid "fcClear"
+msgstr "晴"
+
+msgid "fcFair"
+msgstr "晴朗"
+
+msgid "fcPartlyCloudy"
+msgstr "局部多云"
+
+msgid "fcCloudy"
+msgstr "多云"
+
+msgid "fcDrizzle"
+msgstr "毛毛雨"
+
+msgid "fcRain"
+msgstr "雨"
+
+msgid "fcShowers"
+msgstr "阵雨"
+
+msgid "fcSnow"
+msgstr "雪"
+
+msgid "fcFog"
+msgstr "雾"
+
+msgid "fcWindy"
+msgstr "有风"
+
+msgid "fcSevere"
+msgstr "强对流天气"

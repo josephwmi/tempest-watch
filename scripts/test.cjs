@@ -227,6 +227,7 @@ test('forecast: a payload with no daily list maps to nothing', async () => {
 // ---------------------------------------------------------------------------
 
 const EN = {
+  tempest: 'Tempest',
   feels: 'Feels',
   gust: 'Gust',
   dewPoint: 'Dew point',
@@ -263,7 +264,26 @@ const EN = {
   lightningAlert: 'Lightning nearby',
   stationsLoading: 'Loading stations...',
   noStations: 'No stations found for this token.',
-  timeoutHelp: "Tempest did not answer in time.\nThe phone's connection is slow."
+  timeoutHelp: "Tempest did not answer in time.\nThe phone's connection is slow.",
+  moreStations: 'More stations',
+  rain: 'Rain',
+  wind: 'Wind',
+  trend: 'Trend',
+  noHistory: 'No history yet.',
+  historyHint: 'Keep the app open to build it.',
+  history24h: 'Last 24 hours',
+  historyReadings: 'Readings',
+  fcClear: 'Clear',
+  fcFair: 'Fair',
+  fcPartlyCloudy: 'Partly cloudy',
+  fcCloudy: 'Cloudy',
+  fcDrizzle: 'Drizzle',
+  fcRain: 'Rain',
+  fcShowers: 'Showers',
+  fcSnow: 'Snow',
+  fcFog: 'Fog',
+  fcWindy: 'Windy',
+  fcSevere: 'Severe weather'
 }
 
 const t = (key) => (key in EN ? EN[key] : key)
@@ -275,10 +295,10 @@ async function pageContext() {
   return { fmt, content }
 }
 
-test('pages: eight pages, every widget on exactly one page', async () => {
+test('pages: nine pages, every widget on exactly one page', async () => {
   const { content } = await pageContext()
-  assert.equal(content.PAGES, 8)
-  assert.ok(content.PAGE.STATIONS === 6 && content.PAGE.SUPPORT === 7, 'station page sits before support')
+  assert.equal(content.PAGES, 9)
+  assert.ok(content.PAGE.HISTORY === 6 && content.PAGE.STATIONS === 7 && content.PAGE.SUPPORT === 8, 'history sits before stations and support')
   const seen = []
   for (let i = 0; i < content.PAGES; i++) {
     const widgets = content.pageWidgets(i)
@@ -736,7 +756,20 @@ async function loadPage() {
     'export const VIBRATOR_SCENE_SHORT_LIGHT = 1',
     'export class Vibrator {',
     '  start(option) { globalThis.__vibrations.push(option) }',
-    '}'
+    '}',
+    'export class Time { constructor() { this.cb = null } onPerMinute(cb) { this.cb = cb } }'
+  ].join('\n'))
+
+  pkg('@zos/app', 'index.js')
+  put('node_modules/@zos/app/index.js', [
+    'export function queryPermission() { return [globalThis.__permission.query] }',
+    'export function requestPermission(o) { const r = globalThis.__permission.request; if (o && o.callback) o.callback([r]); return r }'
+  ].join('\n'))
+
+  pkg('@zos/app-service', 'index.js')
+  put('node_modules/@zos/app-service/index.js', [
+    'export function start(o) { globalThis.__appServices.push({ op: "start", file: o.file }); if (o.complete_func) o.complete_func({ file: o.file, result: true }); return true }',
+    'export function stop(o) { globalThis.__appServices.push({ op: "stop", file: o.file }); if (o.complete_func) o.complete_func({ file: o.file, result: true }); return true }'
   ].join('\n'))
 
   put('node_modules/@zos/interaction/index.js', [
@@ -774,6 +807,8 @@ async function loadPage() {
   globalThis.__page = null
   globalThis.__pageStore = new Map()
   globalThis.__vibrations = []
+  globalThis.__appServices = []
+  globalThis.__permission = { query: 2, request: 2 }
   // The runtime's global Page() hands the options object straight back.
   globalThis.Page = (o) => { globalThis.__page = o }
   await import('file://' + path.join(dir, 'page', 'index.js').replace(/\\/g, '/'))
@@ -816,7 +851,7 @@ test('watch page: a failed refresh keeps the reading and marks it stale', async 
     assert.equal(w.note.props['P:TEXT'], EN.lastRefreshFailed)
     assert.equal(page.state.dots[0].props['P:VISIBLE'], true, 'paging still works')
 
-    page.showPage(7)
+    page.showPage(8)
     assert.equal(w.note.props['P:VISIBLE'], false, 'the support page stays clean')
     page.showPage(0)
 
@@ -953,7 +988,7 @@ test('watch page: the station page lists stations and switches on tap', async ()
   }
   page.build()
   try {
-    page.showPage(6)
+    page.showPage(7)
     await new Promise((resolve) => setTimeout(resolve, 0))
     const btns = page.state.stationBtns
     assert.equal(btns[0].props['P:VISIBLE'], true)
@@ -1059,7 +1094,7 @@ test('watch page: a failed station switch shows its error under the list', async
   }
   page.build()
   try {
-    page.showPage(6)
+    page.showPage(7)
     const btns = page.state.stationBtns
     btns[1].props.click_func()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -1085,7 +1120,7 @@ test('watch page: a station request that never answers times out', async (tc) =>
   tc.mock.timers.enable({ apis: ['setTimeout'] })
   page.build()
   try {
-    page.showPage(6)
+    page.showPage(7)
     page.state.stationBtns[1].props.click_func()
     tc.mock.timers.tick(15000)
     assert.equal(page.state.stationsError, 'TIMEOUT')
@@ -1151,7 +1186,7 @@ test('watch page: a late reading reply cannot overwrite a new station', async ()
   }
   page.build()
   try {
-    page.showPage(6)
+    page.showPage(7)
     page.load(true)
     assert.equal(readings.length, 1)
     page.state.stationBtns[1].props.click_func()
@@ -1532,7 +1567,12 @@ test('watch page and settings: setup prompts for both fields, token never called
     assert.ok(!/token[^\n]{0,40}optional|optional[^\n]{0,40}token/i.test(src), f + ' still calls the token optional')
   }
   const setPo = fs.readFileSync(path.join(ROOT, 'setting/i18n/en-US.po'), 'utf8')
-  for (const id of ['token', 'enterTokenFirst', 'tokenMissing', 'autoRefresh', 'autoOn', 'autoOff']) {
+  for (const id of [
+    'token', 'enterTokenFirst', 'tokenMissing', 'autoRefresh',
+    'autoOff', 'auto1', 'auto5', 'auto15', 'auto30',
+    'cardLine', 'cardFeels', 'cardRain', 'cardWind', 'cardTrend',
+    'backgroundAlerts', 'bgOn', 'bgOff', 'clearToken', 'clearData', 'confirmClear'
+  ]) {
     assert.ok(setPo.includes('msgid "' + id + '"'), id + ' has a string')
   }
 })
@@ -1572,10 +1612,10 @@ test('watch page: localized, swipeable and auto refreshing', () => {
   assert.match(src, /offGesture\(\)/, 'the gesture listener is released')
   assert.match(src, /GESTURE_LEFT/)
   assert.match(src, /GESTURE_RIGHT/)
-  assert.match(src, /AUTO_REFRESH_MS/, 'auto refresh uses the shared interval')
+  assert.match(src, /refreshIntervalMs/, 'auto refresh uses the selected interval')
   assert.match(src, /describePage\(/, 'page text comes from page/content.js')
   assert.match(src, /setInterval\(/, 'the age line ticks while the app is open')
-  assert.match(src, /AUTO_REFRESH_MS\)/, 'the refresh timer is armed')
+  assert.match(src, /refreshIntervalMs\(cfg\)/, 'the refresh timer is armed')
   assert.match(src, /STALE_AFTER_S/, 'an old reading is marked stale as it ages')
   // On the first page a right swipe is the system back gesture.
   assert.match(src, /this\.state\.page === 0\) return false/)
@@ -1628,13 +1668,14 @@ function insideScreen(r, s) {
 }
 
 test('layout: every widget fits on every supported screen', async () => {
-  const { computeLayout, dotX, stationRow } = await loadEsm('page/metrics.js')
-  for (const s of SCREENS) {
-    const L = computeLayout(s.w, s.h, s.round)
-    const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'hourly', 'status', 'note', 'supTitle', 'supBody']
-      .map((n) => [n, L[n]])
-      .concat([['retry', L.retry], ['prev', L.buttons.prev], ['refresh', L.buttons.refresh], ['next', L.buttons.next]])
-    for (let i = 0; i < L.stations.count; i++) rects.push(['station' + i, stationRow(L, i)])
+      const { computeLayout, dotX, stationRow, historyBar } = await loadEsm('page/metrics.js')
+    for (const s of SCREENS) {
+      const L = computeLayout(s.w, s.h, s.round)
+      const rects = ['title', 'cond', 'temp', 'feels', 'big', 'mid', 'small', 'hourly', 'status', 'note', 'supTitle', 'supBody']
+        .map((n) => [n, L[n]])
+        .concat([['retry', L.retry], ['prev', L.buttons.prev], ['refresh', L.buttons.refresh], ['next', L.buttons.next]])
+      for (let i = 0; i < L.stations.count; i++) rects.push(['station' + i, stationRow(L, i)])
+      for (let i = 0; i < L.historyChart.bars; i++) rects.push(['historyBar' + i, historyBar(L, i)])
     for (const [n, r] of rects) {
       assert.ok(insideScreen(r, s), `${n} off screen on ${s.name}: ${JSON.stringify(r)}`)
       assert.ok(Number.isInteger(r.x) && Number.isInteger(r.y) && Number.isInteger(r.w) && Number.isInteger(r.h), `${n} has whole pixels`)
@@ -1646,9 +1687,11 @@ test('layout: every widget fits on every supported screen', async () => {
     assert.ok(L.dots.y + L.dots.size <= L.note.y, `the note overlaps the page dots on ${s.name}`)
     assert.ok(L.note.font >= 12, `the note is too small to read on ${s.name}`)
     assert.ok(L.hourly.y + L.hourly.h <= prev.y, `the hourly line runs into the buttons on ${s.name}`)
+    assert.ok(L.historyChart.y + L.historyChart.h <= prev.y, `the history chart runs into the buttons on ${s.name}`)
+    assert.ok(L.small.y + L.small.h <= L.historyChart.y, `the history chart overlaps its label on ${s.name}`)
     assert.ok(stationRow(L, L.stations.count - 1).y + L.stations.h <= prev.y, `station rows run into the buttons on ${s.name}`)
-    for (let i = 0; i < 8; i++) {
-      const d = { x: dotX(L, i, 8), y: L.dots.y, w: L.dots.size, h: L.dots.size }
+    for (let i = 0; i < 9; i++) {
+      const d = { x: dotX(L, i, 9), y: L.dots.y, w: L.dots.size, h: L.dots.size }
       assert.ok(insideScreen(d, s), `dot ${i} off screen on ${s.name}`)
       if (s.round) assert.ok(insideCircle(d, s), `dot ${i} outside the round face on ${s.name}`)
     }
@@ -2785,6 +2828,530 @@ test('i18n: every string the app asks for is translated, and none are dead', asy
   for (const r of report) {
     assert.deepEqual(r.missing, [], r.name + ' has strings with no translation')
     assert.deepEqual(r.unused, [], r.name + ' has strings nothing asks for')
+  }
+})
+
+// ---------------------------------------------------------------------------
+// follow-up features: forecast words, history, paging, card line, refresh
+// choices, background lightning, settings safety
+// ---------------------------------------------------------------------------
+
+test('page 5: forecast words are translated and hourly rows show rain chance', async () => {
+  const { fmt, content } = await pageContext()
+  const vm = fmt.toViewModel(SAMPLE, IMPERIAL)
+  const forecast = fmt.toForecastViewModel(FORECAST, IMPERIAL)
+  const tr = (key) => 'T(' + key + ')'
+  const d = content.describePage(content.PAGE.FORECAST, vm, { t: tr, nowMs: NOW, forecast })
+  assert.equal(d.mid, 'T(today)  \u00b7  T(fcPartlyCloudy)  \u00b7  10%')
+  assert.equal(content.forecastConditionText({ t: tr }, 'Partly cloudy'), 'T(fcPartlyCloudy)')
+  assert.equal(content.forecastConditionText({ t: tr }, 'Rain Likely'), 'T(fcRain)')
+  assert.equal(content.forecastConditionText({ t: tr }, 'Severe thunderstorms'), 'T(conditionThunderstorm)')
+  assert.equal(content.forecastConditionText({ t: tr }, 'Severe weather'), 'T(fcSevere)')
+  assert.equal(content.forecastConditionText({ t: tr }, 'Volcanic ash'), 'Volcanic ash', 'unknown words stay as sent')
+
+  const hours = {
+    tempUnit: '\u00b0C',
+    days: [{ start: 1654700000, high: 26, low: 15, precip: 10, conditions: 'Clear' }],
+    hours: [
+      { time: 1654700000 + 7 * 3600, temp: 20, precip: 5 },
+      { time: 1654700000 + 8 * 3600, temp: 21, precip: 10 },
+      { time: 1654700000 + 9 * 3600, temp: 22, precip: null },
+      { time: 1654700000 + 10 * 3600, temp: 23, precip: 15 }
+    ]
+  }
+  const hourly = content.describePage(content.PAGE.FORECAST, vm, { t, nowMs: NOW, forecast: hours }).hourly
+  assert.equal(hourly, '08:00 21\u00b0 10%  \u00b7  09:00 22\u00b0  \u00b7  10:00 23\u00b0 15%')
+})
+
+test('history: 24-hour window, high/low, twelve bars and resets', async () => {
+  const h = await loadTree('utils/history.js', ['utils'])
+  const view = (t, temp, extra) => Object.assign({ updatedAt: t, temp: temp, stationId: '12345', units: 'metric', tempUnit: '\u00b0C' }, extra || {})
+  assert.equal(h.HISTORY_BUCKETS, 12)
+  assert.equal(h.HISTORY_HOURS, 24)
+
+  let hist = h.addHistorySample(null, view(1000, 10))
+  assert.equal(hist.samples.length, 1)
+  const same = hist
+  assert.equal(h.addHistorySample(hist, view(1000, 10)), same, 'a duplicate reading returns the same object')
+  assert.equal(h.addHistorySample(hist, view(900, 99)), same, 'an older reading is ignored')
+  hist = h.addHistorySample(hist, view(1000 + 3600, 20))
+  assert.equal(hist.samples.length, 2)
+  assert.equal(hist.tempUnit, '\u00b0C')
+
+  const sum = h.historySummary(hist)
+  assert.equal(sum.high, 20)
+  assert.equal(sum.low, 10)
+  assert.equal(sum.samples, 2)
+  assert.equal(sum.bars.length, 12)
+  assert.equal(sum.bars.filter((b) => b.active).length, 2)
+  assert.ok(sum.bars[11].fraction > sum.bars[0].fraction, 'warmer newest bar is taller')
+
+  let many = null
+  for (let i = 0; i < 30; i++) many = h.addHistorySample(many, view(10000 + i * 3600, 10 + (i % 5)))
+  assert.equal(many.samples.length, 25, 'readings older than 24 hours are dropped')
+  assert.equal(many.samples[0].t, 10000 + 5 * 3600)
+  const resetStation = h.addHistorySample(many, view(10000 + 30 * 3600, 3, { stationId: '999' }))
+  assert.equal(resetStation.samples.length, 1, 'a new station starts a fresh history')
+  const resetUnits = h.addHistorySample(resetStation, view(10000 + 31 * 3600, 3, { stationId: '999', units: 'imperial', tempUnit: '\u00b0F' }))
+  assert.equal(resetUnits.samples.length, 1, 'a unit change starts a fresh history')
+  assert.equal(resetUnits.tempUnit, '\u00b0F')
+
+  const empty = h.historySummary(null)
+  assert.equal(empty.samples, 0)
+  assert.equal(empty.high, null)
+  assert.ok(empty.bars.every((b) => !b.active))
+  assert.equal(h.addHistorySample(null, { updatedAt: 0, temp: 10 }), null)
+})
+
+test('shortcut card: middle line follows the selected card line and trend', async () => {
+  const lr = await loadTree('utils/lastreading.js', ['utils'])
+  const vm = {
+    temp: 22, tempUnit: '\u00b0C', feels: 24.2, feelsUnit: '\u00b0C',
+    rainDay: 1.2, rainUnit: 'mm', wind: 12, windUnit: 'km/h', updatedAt: 1000, stationId: '1', units: 'metric'
+  }
+  const snap = lr.snapshotOf(vm, { trend: 'rising' })
+  assert.equal(snap.rainDay, 1.2)
+  assert.equal(snap.wind, 12)
+  assert.equal(snap.trend, 'rising')
+  assert.equal(snap.v, lr.SNAPSHOT_VERSION)
+  const now = 1000 * 1000 + 120000
+  const line = (cardLine) => lr.readingLines(snap, now, undefined, { t, cardLine }).feels
+  assert.equal(line('feels'), 'Feels 24\u00b0C', 'feels-like stays the default')
+  assert.equal(lr.readingLines(snap, now, undefined, { t }).feels, 'Feels 24\u00b0C')
+  assert.equal(line('rain'), 'Rain 1.2 mm')
+  assert.equal(line('wind'), 'Wind 12 km/h')
+  assert.equal(line('trend'), 'Rising \u2191')
+  assert.equal(lr.readingLines(lr.snapshotOf(Object.assign({}, vm, { wind: null }), { trend: 'falling' }), now, undefined, { t, cardLine: 'wind' }).feels, 'Wind --')
+  assert.equal(lr.readingLines(lr.snapshotOf(vm), now, undefined, { t, cardLine: 'trend' }).feels, 'Trend --')
+  assert.equal(lr.readingLines(lr.snapshotOf(Object.assign({}, vm, { rainDay: null })), now, undefined, { t, cardLine: 'rain' }).feels, 'Rain --')
+
+  const prev = lr.snapshotOf({ temp: 70, tempUnit: '\u00b0F', updatedAt: 1000, stationId: '1', units: 'imperial' })
+  const next = { temp: 72, tempUnit: '\u00b0F', updatedAt: 1120, stationId: '1', units: 'imperial' }
+  assert.equal(lr.tempTrendBetween(prev, next), 'rising')
+  assert.equal(lr.tempTrendBetween(prev, Object.assign({}, next, { temp: 69 })), 'falling')
+  assert.equal(lr.tempTrendBetween(prev, Object.assign({}, next, { temp: 70.2 })), 'steady')
+  assert.equal(lr.tempTrendBetween(prev, Object.assign({}, next, { updatedAt: 1000 + 700 })), '', 'a long gap gives no trend')
+  assert.equal(lr.tempTrendBetween(prev, Object.assign({}, next, { stationId: '2' })), '')
+  assert.equal(lr.tempTrendBetween(null, next), '')
+})
+
+test('background lightning: new-storm rule, 15-minute due check and one notification', async () => {
+  const bg = await loadTree('utils/bglightning.js', ['utils'])
+  assert.equal(bg.BG_CHECK_MINUTES, 15)
+  assert.equal(bg.BG_CHECK_MS, 15 * 60 * 1000)
+  assert.equal(bg.BG_PERMISSION, 'device:os.bg_service')
+  assert.equal(bg.BG_SERVICE_FILE, 'app-service/index')
+
+  const storm = { v: 3, stationId: '12345', strikesLastHour: 2, lastStrikeEpoch: 5000, lastStrikeDistance: 12, lastStrikeUnit: 'mi', updatedAt: 5100 }
+  assert.equal(bg.shouldBackgroundAlert(null, storm), true)
+  assert.equal(bg.shouldBackgroundAlert(storm, Object.assign({}, storm, { updatedAt: 5200 })), false, 'the same storm does not notify twice')
+  assert.equal(bg.shouldBackgroundAlert(storm, Object.assign({}, storm, { strikesLastHour: 3, lastStrikeEpoch: 5300 })), true, 'a newer strike or more strikes notify again')
+  assert.equal(bg.shouldBackgroundAlert(storm, Object.assign({}, storm, { strikesLastHour: 0, lastStrikeEpoch: 0 })), false)
+  assert.equal(bg.dueForCheck(0, 1000), true)
+  assert.equal(bg.dueForCheck(1000, 1000 + bg.BG_CHECK_MS - 1), false)
+  assert.equal(bg.dueForCheck(1000, 1000 + bg.BG_CHECK_MS), true)
+  assert.equal(bg.dueForCheck(5000, 1000), true, 'a clock moved backward still checks')
+  assert.equal(bg.backgroundNotification(storm, t), 'Lightning nearby \u00b7 2 in the last hour \u00b7 12 mi')
+
+  const notifications = []
+  let alertState = null
+  let requests = 0
+  let exits = 0
+  const now = 1000000
+  const makeDeps = (at, answer) => ({
+    now: () => at,
+    readAlertState: () => alertState,
+    readLastReading: () => null,
+    writeAlertState: (s) => { alertState = s },
+    lastCheckAt: 0,
+    requestWeather: () => { requests++; return answer() },
+    notify: (o) => notifications.push(o),
+    exit: () => { exits++ },
+    t
+  })
+  const live = () => Promise.resolve({ ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true }, strikesLastHour: 2, lastStrikeEpoch: 5000, lastStrikeDistance: 12, lastStrikeUnit: 'mi', updatedAt: 5100 })
+
+  let r = await bg.runBackgroundCheck(makeDeps(now, live))
+  assert.equal(r.ok, true)
+  assert.equal(r.notified, true)
+  assert.equal(notifications.length, 1)
+  assert.equal(notifications[0].title, 'Tempest')
+  assert.equal(notifications[0].content, 'Lightning nearby \u00b7 2 in the last hour \u00b7 12 mi')
+  assert.deepEqual(notifications[0].actions, [])
+  assert.equal(notifications[0].vibrate, 5)
+  assert.equal(alertState.lastCheckAt, now)
+  assert.equal(alertState.strikesLastHour, 2)
+
+  r = await bg.runBackgroundCheck(makeDeps(now + 60000, live))
+  assert.equal(r.skipped, true, 'not due before 15 minutes')
+  assert.equal(requests, 1)
+
+  r = await bg.runBackgroundCheck(makeDeps(now + bg.BG_CHECK_MS, live))
+  assert.equal(r.ok, true)
+  assert.equal(r.notified, false, 'same storm 15 minutes later is quiet')
+  assert.equal(notifications.length, 1)
+  assert.equal(alertState.lastCheckAt, now + bg.BG_CHECK_MS)
+
+  r = await bg.runBackgroundCheck(makeDeps(now + 2 * bg.BG_CHECK_MS, () => Promise.resolve({
+    ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true },
+    strikesLastHour: 4, lastStrikeEpoch: 9000, lastStrikeDistance: 5, lastStrikeUnit: 'mi', updatedAt: 9000
+  })))
+  assert.equal(r.notified, true)
+  assert.equal(notifications.length, 2)
+  assert.equal(notifications[1].content, 'Lightning nearby \u00b7 4 in the last hour \u00b7 5 mi')
+
+  // A failed request keeps the old baseline and stays quiet.
+  r = await bg.runBackgroundCheck(makeDeps(now + 3 * bg.BG_CHECK_MS, () => Promise.resolve({ ok: false, error: 'NETWORK' })))
+  assert.equal(r.ok, false)
+  assert.equal(notifications.length, 2)
+
+  // Opting out, or clearing the station/token, stops the service.
+  r = await bg.runBackgroundCheck(makeDeps(now + 4 * bg.BG_CHECK_MS, () => Promise.resolve({
+    ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: false }, strikesLastHour: 5, lastStrikeEpoch: 9900
+  })))
+  assert.equal(r.disabled, true)
+  assert.equal(exits, 1)
+  assert.equal(notifications.length, 2, 'a disabled check never notifies')
+})
+
+test('watch page: auto refresh uses the chosen 1, 5, 15 or 30 minute timer', async () => {
+  const c = await loadTree('utils/constants.js', ['utils'])
+  assert.deepEqual(c.REFRESH_MINUTES, [1, 5, 15, 30])
+  assert.equal(c.DEFAULT_CONFIG.autoRefresh, true)
+  assert.equal(c.DEFAULT_CONFIG.refreshMinutes, 5)
+  assert.equal(c.DEFAULT_CONFIG.cardLine, 'feels')
+  assert.equal(c.DEFAULT_CONFIG.backgroundAlerts, false)
+  for (const m of c.REFRESH_MINUTES) assert.equal(c.refreshIntervalMs({ autoRefresh: true, refreshMinutes: m }), m * 60000)
+  assert.equal(c.refreshIntervalMs({ autoRefresh: false, refreshMinutes: 15 }), 0)
+  assert.equal(c.normalizeConfig({ autoRefresh: true }).refreshMinutes, 5, 'old configs without an interval default to 5')
+  assert.equal(c.normalizeConfig({ autoRefresh: true, refreshMinutes: 7 }).refreshMinutes, 5)
+  assert.equal(c.normalizeConfig({ autoRefresh: true, refreshMinutes: 30 }).refreshMinutes, 30)
+  assert.equal(c.normalizeConfig({ cardLine: 'lava' }).cardLine, 'feels')
+  assert.equal(c.normalizeConfig({ cardLine: 'rain' }).cardLine, 'rain')
+
+  const page = await loadPage()
+  const delays = []
+  const realSetTimeout = global.setTimeout
+  global.setTimeout = (fn, ms) => { delays.push(ms); return { fake: true } }
+  try {
+    for (const m of [1, 5, 15, 30]) {
+      page.state.config = Object.assign({}, PAGE_CFG, { autoRefresh: true, refreshMinutes: m })
+      page.state.refreshTimer = null
+      page.scheduleAutoRefresh()
+    }
+    page.state.config = Object.assign({}, PAGE_CFG, { autoRefresh: false, refreshMinutes: 15 })
+    page.state.refreshTimer = null
+    page.scheduleAutoRefresh()
+  } finally {
+    global.setTimeout = realSetTimeout
+    page.state.refreshTimer = null
+  }
+  assert.deepEqual(delays, [60000, 300000, 900000, 1800000], 'off sets no timer')
+})
+
+test('watch page: readings build the History page and its chart bars', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  page.state.config = PAGE_CFG
+  page.build()
+  const w = page.state.widgets
+  const bars = page.state.historyBars
+  try {
+    assert.equal(bars.length, 12)
+    const base = pageView(fmt)
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, base))
+    assert.equal(page.state.history.samples.length, 1)
+    const next = Object.assign({}, base, { temp: 90, feels: 92, updatedAt: base.updatedAt + 3600 })
+    page.applyResult(Object.assign({ ok: true, config: PAGE_CFG }, next))
+    assert.equal(page.state.history.samples.length, 2)
+    const hmod = await loadTree('utils/history.js', ['utils'])
+    const sum = hmod.historySummary(page.state.history)
+    assert.equal(sum.high, 90)
+    assert.equal(sum.low, 82.4)
+
+    page.showPage(6)
+    assert.equal(w.big.props['P:TEXT'], '90\u00b0F / 82\u00b0F')
+    assert.equal(w.mid.props['P:TEXT'], 'Last 24 hours')
+    assert.equal(w.small.props['P:TEXT'], 'Readings 2')
+    assert.equal(w.hourly.props['P:VISIBLE'], false)
+    assert.equal(bars.every((b) => b.props['P:VISIBLE'] === true), true, 'all twelve bars show on the history page')
+    assert.ok(bars[11].props['P:H'] > bars[0].props['P:H'], 'the warmer reading draws taller')
+    assert.equal(w.title.props['P:TEXT'], 'Backyard', 'the station header stays on the history page')
+
+    page.showPage(0)
+    assert.equal(bars.every((b) => b.props['P:VISIBLE'] === false), true, 'bars hide on other pages')
+    assert.equal(w.big.props['P:VISIBLE'], false)
+
+    page.onCall({ params: { config: Object.assign({}, PAGE_CFG, { stationId: '999' }) } })
+    assert.equal(page.state.history, null, 'a station change clears history')
+    assert.equal(page.state.view, null, 'the old station reading is gone too')
+    const moved = Object.assign({}, base, { stationId: '999', temp: 50, feels: 48, updatedAt: base.updatedAt + 100 })
+    page.applyResult(Object.assign({ ok: true, config: Object.assign({}, PAGE_CFG, { stationId: '999' }) }, moved))
+    assert.equal(page.state.history.samples.length, 1, 'the new station starts a new history')
+    assert.equal(page.state.history.stationId, '999')
+    page.showPage(6)
+    assert.equal(w.big.props['P:TEXT'], '50\u00b0F / 50\u00b0F')
+    assert.equal(w.mid.props['P:TEXT'], 'Last 24 hours')
+    assert.equal(w.small.props['P:TEXT'], 'Readings 1')
+    assert.equal(bars.filter((b) => b.props['P:H'] > 2).length, 1, 'one reading draws one active bar')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: more than five stations pages with a pager row and the current station is found', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const stations = []
+  for (let i = 1; i <= 7; i++) stations.push({ id: String(100 + i), name: 'St' + i })
+  const calls = []
+  page.state.config = Object.assign({}, PAGE_CFG, { stationId: '101' })
+  page.state.view = pageView(fmt)
+  page.request = (req) => {
+    calls.push(req)
+    if (req.method === 'LIST_STATIONS') return Promise.resolve({ ok: true, stations: stations })
+    if (req.method === 'SET_STATION') return Promise.resolve({ ok: true, config: Object.assign({}, PAGE_CFG, { stationId: req.params.stationId }) })
+    if (req.method === 'GET_WEATHER') return Promise.resolve({ ok: false, error: 'NETWORK' })
+    return Promise.resolve({})
+  }
+  page.build()
+  try {
+    page.showPage(7)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const btns = page.state.stationBtns
+    assert.equal(btns.length, 5)
+    assert.equal(btns[0].props['P:TEXT'], '\u2713 St1')
+    assert.equal(btns[3].props['P:TEXT'], 'St4')
+    assert.equal(btns[4].props['P:VISIBLE'], true)
+    assert.equal(btns[4].props['P:TEXT'], 'More stations  1/2 \u203a')
+
+    btns[4].props.click_func()
+    assert.equal(page.state.stationPage, 1)
+    assert.equal(btns[0].props['P:TEXT'], 'St5')
+    assert.equal(btns[2].props['P:TEXT'], 'St7')
+    assert.equal(btns[3].props['P:TEXT'], 'More stations  2/2 \u21bb')
+    assert.equal(btns[4].props['P:VISIBLE'], false)
+
+    btns[2].props.click_func()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const set = calls.filter((c) => c.method === 'SET_STATION')
+    assert.equal(set.length, 1)
+    assert.equal(set[0].params.stationId, '107')
+    assert.equal(page.state.config.stationId, '107')
+
+    // A fresh page whose saved station is on the second page opens there.
+    const page2 = await loadPage()
+    page2.state.config = Object.assign({}, PAGE_CFG, { stationId: '107' })
+    page2.state.view = pageView(fmt)
+    page2.request = (req) => {
+      if (req.method === 'LIST_STATIONS') return Promise.resolve({ ok: true, stations: stations })
+      return Promise.resolve({})
+    }
+    page2.build()
+    try {
+      page2.showPage(7)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const b2 = page2.state.stationBtns
+      assert.equal(page2.state.stationPage, 1)
+      assert.equal(b2[0].props['P:TEXT'], 'St5')
+      assert.equal(b2[2].props['P:TEXT'], '\u2713 St7')
+      assert.equal(b2[3].props['P:TEXT'], 'More stations  2/2 \u21bb')
+      b2[3].props.click_func()
+      assert.equal(page2.state.stationPage, 0, 'the last pager wraps back to the first page')
+      assert.equal(b2[0].props['P:TEXT'], 'St1')
+    } finally {
+      page2.stopTimers()
+    }
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: background alerts need the permission and start or stop with the phone choice', async () => {
+  const page = await loadPage()
+  page.state.config = PAGE_CFG
+  page.build()
+  try {
+    globalThis.__appServices.length = 0
+    const off = Object.assign({}, PAGE_CFG, { backgroundAlerts: false })
+    page.syncBackgroundService(off)
+    assert.deepEqual(globalThis.__appServices.map((a) => a.op), ['stop'], 'the first off sync stops any old service')
+    globalThis.__appServices.length = 0
+    page.syncBackgroundService(off)
+    assert.equal(globalThis.__appServices.length, 0, 'off does not repeat the stop')
+
+    globalThis.__permission = { query: 2, request: 2 }
+    const on = Object.assign({}, PAGE_CFG, { backgroundAlerts: true })
+    page.state.config = on
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 1)
+    assert.deepEqual(globalThis.__appServices[0], { op: 'start', file: 'app-service/index' })
+    assert.equal(page.state.bgStarted, true)
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 1, 'an already started service is not started again')
+
+    page.syncBackgroundService(off)
+    assert.equal(globalThis.__appServices[1].op, 'stop')
+    assert.equal(page.state.bgStarted, false)
+
+    // Denied permission: no service starts, and denying is remembered until off.
+    globalThis.__appServices.length = 0
+    globalThis.__permission = { query: 0, request: 0 }
+    page.state.config = on
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 0)
+    assert.equal(page.state.bgDenied, true)
+    page.syncBackgroundService(off)
+    assert.equal(page.state.bgDenied, false)
+
+    // Asking the user once: granted permission through requestPermission starts it.
+    globalThis.__appServices.length = 0
+    globalThis.__permission = { query: 0, request: 2 }
+    page.state.config = on
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 1)
+    assert.equal(globalThis.__appServices[0].op, 'start')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('settings page: saved token stays masked, auto refresh and card line options, one clear with confirm', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-settings-'))
+  const put = (rel, src) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, src)
+  }
+  put('package.json', JSON.stringify({ type: 'module' }))
+  put('node_modules/i18n/package.json', JSON.stringify({ name: 'i18n', type: 'module', main: 'index.js' }))
+  put('node_modules/i18n/index.js', 'export function gettext(id) { return globalThis.__t ? globalThis.__t(id) : id }')
+  for (const sub of ['utils', 'setting']) {
+    for (const f of fs.readdirSync(path.join(ROOT, sub))) {
+      if (!f.endsWith('.js')) continue
+      const src = fs.readFileSync(path.join(ROOT, sub, f), 'utf8')
+      put(path.join(sub, f), src.replace(/from '(\.\.?\/[^']+)'/g, (m, p) => (/[.]js$/.test(p) ? m : "from '" + p + ".js'")))
+    }
+  }
+  const node = (type) => (props, children) => ({ type, props: props || {}, children: children || [] })
+  globalThis.__t = (key) => 'S:' + key
+  globalThis.View = node('View')
+  globalThis.Text = node('Text')
+  globalThis.TextInput = node('TextInput')
+  globalThis.Select = node('Select')
+  globalThis.Button = node('Button')
+  globalThis.AppSettingsPage = (o) => { globalThis.__settingsPage = o }
+  await import('file://' + path.join(dir, 'setting', 'index.js').replace(/\\/g, '/'))
+  const page = globalThis.__settingsPage
+  const mem = new Map()
+  mem.set('tempestConfig', JSON.stringify({
+    stationId: '12345', token: 'secret-token', units: 'metric',
+    autoRefresh: true, refreshMinutes: 15, cardLine: 'rain', backgroundAlerts: true
+  }))
+  mem.set('tempestCache', '{}')
+  mem.set('tempestForecastCache', '{}')
+  mem.set('tempestPendingTest', '{}')
+  mem.set('tempestPendingResult', '{}')
+  mem.set('tempestStationsRequest', '{}')
+  mem.set('tempestStationsResult', '{}')
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => { mem.set(k, String(v)) },
+    removeItem: (k) => { mem.delete(k) }
+  }
+  let rerenders = 0
+  let tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+  const all = (t, type) => {
+    const out = []
+    const walk = (n) => {
+      if (!n || !n.props) return
+      if (n.type === type) out.push(n)
+      ;(n.children || []).forEach(walk)
+    }
+    walk(t)
+    return out
+  }
+  const byLabel = (t, type, label) => all(t, type).find((n) => n.props.label === label)
+  try {
+    const inputs = all(tree, 'TextInput')
+    assert.equal(inputs.length, 2)
+    assert.equal(inputs[1].props.value, '', 'the saved token is never put in the input')
+    assert.equal(inputs[1].props.placeholder, 'S:tokenPlaceholderSaved')
+    assert.ok(JSON.stringify(tree).indexOf('secret-token') === -1, 'the saved token is not in the render tree at all')
+    assert.ok(all(tree, 'Text').some((n) => n.children.indexOf('S:tokenHidden') !== -1))
+
+    const auto = byLabel(tree, 'Select', 'S:autoRefresh')
+    assert.deepEqual(auto.props.options.map((o) => o.value), ['off', '1', '5', '15', '30'])
+    assert.equal(auto.props.value, '15')
+    auto.props.onChange('30')
+    assert.equal(page.state.cfg.autoRefresh, true)
+    assert.equal(page.state.cfg.refreshMinutes, 30)
+    assert.equal(JSON.parse(mem.get('tempestConfig')).refreshMinutes, 30)
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    assert.equal(byLabel(tree, 'Select', 'S:autoRefresh').props.value, '30')
+    byLabel(tree, 'Select', 'S:autoRefresh').props.onChange('off')
+    assert.equal(page.state.cfg.autoRefresh, false)
+    assert.equal(JSON.parse(mem.get('tempestConfig')).autoRefresh, false)
+
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    const autoAgain = byLabel(tree, 'Select', 'S:autoRefresh')
+    autoAgain.props.onChange('15')
+    assert.equal(page.state.cfg.autoRefresh, true)
+    assert.equal(page.state.cfg.refreshMinutes, 15)
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+
+    const cardLine = byLabel(tree, 'Select', 'S:cardLine')
+    assert.deepEqual(cardLine.props.options.map((o) => o.value), ['feels', 'rain', 'wind', 'trend'])
+    assert.equal(cardLine.props.value, 'rain')
+    cardLine.props.onChange('trend')
+    assert.equal(page.state.cfg.cardLine, 'trend')
+    assert.equal(JSON.parse(mem.get('tempestConfig')).cardLine, 'trend')
+
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    const bg = byLabel(tree, 'Select', 'S:backgroundAlerts')
+    assert.deepEqual(bg.props.options.map((o) => o.value), ['off', 'on'])
+    assert.equal(bg.props.value, 'on')
+    bg.props.onChange('off')
+    assert.equal(page.state.cfg.backgroundAlerts, false)
+
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    const clearToken = all(tree, 'Button').find((n) => n.props.label === 'S:clearToken')
+    assert.ok(clearToken, 'a token is present so Clear token is shown')
+    clearToken.props.onClick()
+    assert.equal(page.state.cfg.token, '')
+    assert.equal(JSON.parse(mem.get('tempestConfig')).token, '')
+    assert.equal(page.state.notice, 'S:tokenCleared')
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    assert.equal(all(tree, 'Button').some((n) => n.props.label === 'S:clearToken'), false)
+    assert.equal(all(tree, 'TextInput')[1].props.placeholder, 'S:tokenPlaceholder')
+    const testBtn = all(tree, 'Button').find((n) => n.props.label === 'S:test')
+    testBtn.props.onClick()
+    assert.equal(page.state.testResult, 'S:enterTokenFirst', 'a missing token is named before any request')
+
+    // Clear saved data: the first tap only asks, the second tap clears.
+    const before = all(tree, 'Button').find((n) => n.props.label === 'S:clearData')
+    assert.ok(before)
+    before.props.onClick()
+    assert.equal(page.state.confirmClear, true)
+    assert.ok(mem.has('tempestConfig') && mem.has('tempestCache'), 'first tap clears nothing')
+    tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
+    const confirm = all(tree, 'Button').find((n) => n.props.label === 'S:confirmClear')
+    assert.ok(confirm)
+    confirm.props.onClick()
+    const cfg = JSON.parse(mem.get('tempestConfig'))
+    assert.equal(cfg.stationId, '')
+    assert.equal(cfg.token, '')
+    assert.equal(cfg.autoRefresh, true)
+    assert.equal(cfg.refreshMinutes, 5)
+    assert.equal(cfg.cardLine, 'feels')
+    assert.equal(cfg.backgroundAlerts, false)
+    assert.equal(page.state.confirmClear, false)
+    assert.equal(page.state.notice, 'S:clearedData')
+    for (const key of ['tempestCache', 'tempestForecastCache', 'tempestPendingTest', 'tempestPendingResult', 'tempestStationsRequest', 'tempestStationsResult']) {
+      assert.equal(mem.has(key), false, key + ' is removed')
+    }
+  } finally {
+    page.onDestroy()
   }
 })
 

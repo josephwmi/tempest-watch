@@ -68,7 +68,8 @@ function expectedFrom(appJson) {
     page: appJson.targets.default.module.page.pages[0],
     sideService: appJson.targets.default.module['app-side'].path,
     setting: appJson.targets.default.module.setting.path,
-    widget: appJson.targets.default.module['app-widget'].widgets[0].path
+    widget: appJson.targets.default.module['app-widget'].widgets[0].path,
+    appService: ((appJson.targets.default.module['app-service'] || {}).services || [])[0] || ''
   }
 }
 
@@ -120,6 +121,12 @@ function checkInnerApp(app, expected) {
   const widgets = (module['app-widget'] && module['app-widget'].widgets) || []
   if (!Array.isArray(widgets) || widgets.length === 0) problems.push('the shortcut card is missing')
   else if (widgets[0].path !== expected.widget) problems.push('the shortcut card points at ' + widgets[0].path)
+  if (expected.appService) {
+    const services = (module['app-service'] && module['app-service'].services) || []
+    if (services.indexOf(expected.appService) === -1) {
+      problems.push('app-service ' + expected.appService + ' is missing')
+    }
+  }
   return problems
 }
 

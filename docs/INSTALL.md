@@ -14,7 +14,7 @@ the cable-free alternative.
 
 ## Step 0 — What you need
 
-- The built package: `tempest-watch/dist/1138029-Tempest-2.10.0-<timestamp>.zab`
+- The built package: `tempest-watch/dist/1138029-Tempest-2.11.0-<timestamp>.zab`
   (about 1.4 MB). Rebuild it any time with `npx zeus build`, and rename it to
   `tempest-watch-balance2.zab` when you upload it: the release asset keeps that
   name so old links and QR codes keep working.
@@ -63,7 +63,7 @@ If the watch is bridged to the developer tools, skip the QR entirely:
 cd tempest-watch
 npx zeus preview            # pushes the app over BLE for live testing
 # or, for the finished bundle:
-npx zeus install "dist/1138029-Tempest-2.10.0-<timestamp>.zab"
+npx zeus install "dist/1138029-Tempest-2.11.0-<timestamp>.zab"
 ```
 
 ---
@@ -73,10 +73,10 @@ npx zeus install "dist/1138029-Tempest-2.10.0-<timestamp>.zab"
 This app has a public home, so you do not need to host anything:
 
 - Repository: <https://github.com/josephwmi/tempest-watch>
-- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v2.10.0/tempest-watch-balance2.zab
+- Release asset: https://github.com/josephwmi/tempest-watch/releases/download/v2.11.0/tempest-watch-balance2.zab
 - QR code: **not kept in the repository** — it is generated, see below. Run the
   command once to write `docs/install-qr.png`, which encodes
-  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v2.10.0/tempest-watch-balance2.zab`
+  `zpkd1://github.com/josephwmi/tempest-watch/releases/download/v2.11.0/tempest-watch-balance2.zab`
 
 To make a QR for some other build or host:
 
@@ -122,17 +122,26 @@ If your hosting gives you a link with query parameters or a share token, use the
    if nothing appears, open Tempest on the watch once and the list arrives within a
    few seconds.
 4. **Units** — imperial (F, mph, inHg, in) or metric (C, km/h, hPa, mm).
-5. Tap **Test connection**. It should answer with your station name and a live
+5. **Refresh while open** — every 1, 5, 15 or 30 minutes, or **Off** (the default
+   is every 5 minutes). **Shortcut card middle line** picks Feels like, Rain today,
+   Wind or the Trend. **Lightning alerts in the background** is off by default;
+   turn it on to have the watch check every 15 minutes and send a vibrating
+   notification for a new storm. The watch asks for background permission once.
+6. Tap **Test connection**. It should answer with your station name and a live
    reading, e.g. *Connected: Backyard — 28°C, 78% RH*.
    - "Station ID was not found" → check the digits.
    - "Enter your personal access token first" → the token field is empty.
    - "Tempest rejected the token" → check it, or create a new token.
    - "Could not reach Tempest" → phone's connection, or a token pasted with a
      stray space.
-6. Open **Tempest** on the watch. Page 1 shows the temperature; swipe left/right
-   (or tap `<` / `>`) for wind, air, sun/rain, sunrise and sunset, the daily
-   forecast and the support page; the middle button refetches. With **Refresh while open** on, the reading
-   also updates every five minutes by itself.
+   - The saved token is hidden after you leave the field. Use **Clear token** to
+     remove just the token, or **Clear saved data** (tap twice) to wipe settings and
+     phone caches.
+7. Open **Tempest** on the watch. Page 1 shows the temperature; swipe left/right
+   (or tap `<` / `>`) for wind, air, sun/rain, sunrise and sunset, the forecast,
+   24-hour history, stations and the support page; the middle button refetches.
+   The forecast row shows rain chance for the next three hours. With **Refresh
+   while open** on, the reading updates on the interval you chose.
 
 ---
 

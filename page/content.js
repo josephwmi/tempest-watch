@@ -2,9 +2,10 @@
 // hard-coded English: every label is passed through the `t` (gettext) function
 // the page supplies, so `node --test` can load this file with a stub and check
 // exactly what each screen would show.
-import { comfortLabel, conditionLabel, formatAge } from '../utils/format'
+import { comfortLabel, conditionLabel, forecastConditionKey, formatAge } from '../utils/format'
+import { historySummary } from '../utils/history'
 
-export const PAGES = 8
+export const PAGES = 9
 
 export const PAGE = {
   TEMP: 0,
@@ -13,8 +14,9 @@ export const PAGE = {
   SUNRAIN: 3,
   SUNTIMES: 4,
   FORECAST: 5,
-  STATIONS: 6,
-  SUPPORT: 7
+  HISTORY: 6,
+  STATIONS: 7,
+  SUPPORT: 8
 }
 
 // Which widgets each page shows. Pages 1-4 share one three-row stack; the
@@ -28,6 +30,7 @@ const WIDGETS = [
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small'],
   ['big', 'mid', 'small', 'hourly'],
+  ['big', 'mid', 'small'],
   [],
   ['supTitle', 'supBody']
 ]
@@ -57,6 +60,20 @@ const COMFORT_MSG = {
   mild: 'comfortMild'
 }
 
+const FORECAST_CONDITION_MSG = {
+  fcClear: 'fcClear',
+  fcFair: 'fcFair',
+  fcPartlyCloudy: 'fcPartlyCloudy',
+  fcCloudy: 'fcCloudy',
+  fcDrizzle: 'fcDrizzle',
+  fcRain: 'fcRain',
+  fcShowers: 'fcShowers',
+  fcSnow: 'fcSnow',
+  fcFog: 'fcFog',
+  fcWindy: 'fcWindy',
+  fcSevere: 'fcSevere'
+}
+
 const TREND_MSG = { rising: 'trendRising', falling: 'trendFalling', steady: 'trendSteady' }
 
 // Arrows are the same in every language, so they are drawn as glyphs and not
@@ -84,6 +101,15 @@ export function comfortText(opts, key) {
 
 export function trendText(opts, key) {
   return key ? tr(opts)(TREND_MSG[key] || key) : ''
+}
+
+// Forecast condition words are translated when known; an unexpected phrase is
+// kept as Tempest sent it rather than replaced with a wrong word.
+export function forecastConditionText(opts, raw) {
+  const key = forecastConditionKey(raw)
+  if (!key) return String(raw == null ? '' : raw).trim()
+  if (key === 'conditionThunderstorm') return tr(opts)('conditionThunderstorm')
+  return tr(opts)(FORECAST_CONDITION_MSG[key] || key)
 }
 
 export function trendArrow(key) {
@@ -183,7 +209,11 @@ function hourlyText(forecast, opts) {
   return upcoming
     .map((hour) => {
       const clock = anchor && hour.time ? stationClock(hour.time, anchor) : ''
-      return (clock ? clock + ' ' : '') + Math.round(hour.temp) + '\u00b0'
+      let line = (clock ? clock + ' ' : '') + Math.round(hour.temp) + '\u00b0'
+      if (hour.precip !== null && hour.precip !== undefined && isFinite(Number(hour.precip))) {
+        line += ' ' + Math.round(Number(hour.precip)) + '%'
+      }
+      return line
     })
     .join(SEP)
 }
@@ -297,7 +327,10 @@ export function describePage(page, vm, opts) {
       const unit = (opts && opts.forecast && opts.forecast.tempUnit) || ''
       const midParts = []
       if (dayIsToday(today, opts)) midParts.push(t('today'))
-      if (today.conditions) midParts.push(today.conditions)
+      if (today.conditions) {
+        const condition = forecastConditionText(opts, today.conditions)
+        if (condition) midParts.push(condition)
+      }
       out.big = rangeText(today, unit)
       out.mid = midParts.join(SEP) + precipSuffix(today)
       const next = days[1]
@@ -305,6 +338,20 @@ export function describePage(page, vm, opts) {
         ? (dayIsTomorrow(next, today, opts) ? t('tomorrow') + ' ' : '') + rangeText(next) + precipSuffix(next)
         : ''
       out.hourly = hourlyText(opts && opts.forecast, opts)
+      break
+    }
+    case PAGE.HISTORY: {
+      const summary = historySummary(opts && opts.history)
+      if (!summary.samples) {
+        out.big = '--'
+        out.mid = t('noHistory')
+        out.small = t('historyHint')
+        break
+      }
+      const unit = summary.tempUnit || ''
+      out.big = Math.round(summary.high) + unit + ' / ' + Math.round(summary.low) + unit
+      out.mid = t('history24h')
+      out.small = t('historyReadings') + ' ' + summary.samples
       break
     }
     default:

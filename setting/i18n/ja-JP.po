@@ -1,0 +1,149 @@
+msgid "title"
+msgstr "Tempest 気象ステーション"
+
+msgid "intro"
+msgstr "自分のTempestのステーションIDと個人アクセストークンを入力してください。両方必要です。時計アプリは裏庭の気温、湿度、風、気圧、雨を表示します。"
+
+msgid "stationId"
+msgstr "ステーションID"
+
+msgid "token"
+msgstr "個人アクセストークン（必須）"
+
+msgid "listStations"
+msgstr "ステーション一覧"
+
+msgid "pickStation"
+msgstr "ステーション"
+
+msgid "stationsAsking"
+msgstr "ステーションを検索中です。表示されない場合は時計でTempestを開いてください。"
+
+msgid "pickStationHint"
+msgstr "上から選ぶか、IDを入力してください。"
+
+msgid "oneStation"
+msgstr "このトークンでは1つのステーションを読めます。"
+
+msgid "whereToFind"
+msgstr "IDは tempestwx.com › Settings › Stations ›（ステーションを選択）› Status › \"Station ID\" にあります。トークンは tempestwx.com › Settings › Data Authorizations › Create Token で作成してください。トークンなしのリクエストは拒否されます。"
+
+msgid "units"
+msgstr "単位"
+
+msgid "unitsImperial"
+msgstr "ヤード・ポンド法（F, mph, inHg, in）"
+
+msgid "unitsMetric"
+msgstr "メートル法（C, km/h, hPa, mm）"
+
+msgid "autoRefresh"
+msgstr "開いている間の自動更新"
+
+msgid "autoOff"
+msgstr "オフ（更新ボタンのみ）"
+
+msgid "auto1"
+msgstr "1分ごと"
+
+msgid "auto5"
+msgstr "5分ごと"
+
+msgid "auto15"
+msgstr "15分ごと"
+
+msgid "auto30"
+msgstr "30分ごと"
+
+msgid "autoHint"
+msgstr "Tempestを開いている間に時計が新しいデータを取得する間隔を選びます。バッテリーを節約するにはオフを選び、中央ボタンで更新してください。"
+
+msgid "savedStation"
+msgstr "保存済み。ステーションID:"
+
+msgid "notSetYet"
+msgstr "保存されたステーションはありません。"
+
+msgid "test"
+msgstr "接続テスト"
+
+msgid "enterIdFirst"
+msgstr "先にステーションIDを入力してください。"
+
+msgid "enterTokenFirst"
+msgstr "先に個人アクセストークンを入力してください。すべてのリクエストに必要です。"
+
+msgid "tokenMissing"
+msgstr "（アクセストークン未設定）"
+
+msgid "howToRead"
+msgstr "時計では、大きな数字が現在の気温です。＜と＞で風、空気（湿度、露点、気圧）、日射/雨、日の出/日の入り、予報と時間ごとの予報、24時間履歴、ステーションを表示します。中央ボタンで再取得します。"
+
+msgid "swipeHint"
+msgstr "時計アプリを下に引くか、アプリを開き直すと更新します。"
+
+msgid "errNoAnswer"
+msgstr "スマホのサービスから応答がありません。時計がZeppアプリに接続されているか確認し、もう一度テストをタップしてください。"
+
+msgid "checkingOnWatch"
+msgstr "確認中… 時計でTempestを開いてください。数秒以内にここに結果が出ます。"
+
+msgid "checkingShort"
+msgstr "時計を待機中…"
+
+msgid "tokenPlaceholder"
+msgstr "個人アクセストークンを入力"
+
+msgid "tokenPlaceholderSaved"
+msgstr "保存済みトークンは非表示です。置き換えるには新しいトークンを入力してください。"
+
+msgid "tokenHidden"
+msgstr "保存済みトークンは安全のため非表示です。置き換える場合のみ新しいトークンを入力してください。"
+
+msgid "clearToken"
+msgstr "トークンを消去"
+
+msgid "tokenCleared"
+msgstr "トークンを消去しました。データを取得するにはトークンを追加してください。"
+
+msgid "cardLine"
+msgstr "ショートカットカードの中段"
+
+msgid "cardFeels"
+msgstr "体感温度"
+
+msgid "cardRain"
+msgstr "今日の雨"
+
+msgid "cardWind"
+msgstr "風"
+
+msgid "cardTrend"
+msgstr "気温の傾向"
+
+msgid "cardHint"
+msgstr "ショートカットカードの大きな気温と天気の間の行を選びます。"
+
+msgid "backgroundAlerts"
+msgstr "バックグラウンドの雷通知"
+
+msgid "bgOff"
+msgstr "オフ"
+
+msgid "bgOn"
+msgstr "オン（15分ごとに確認）"
+
+msgid "bgHint"
+msgstr "任意設定です。時計がバックグラウンド権限を求め、15分ごとに新しい雷を確認して通知と振動で知らせます。バッテリーを多く使います。変更後は時計でTempestを一度開き、確認を開始または停止してください。"
+
+msgid "clearData"
+msgstr "保存データを消去"
+
+msgid "confirmClear"
+msgstr "もう一度タップで設定とキャッシュを消去"
+
+msgid "clearedData"
+msgstr "設定、トークン、スマホのキャッシュを消去しました。"
+
+msgid "clearHint"
+msgstr "トークンを消去するか、すべての設定とスマホのキャッシュを消去します。時計は次回開いたときに変更を読み込みます。"

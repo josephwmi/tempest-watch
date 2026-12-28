@@ -1,0 +1,200 @@
+msgid "tempest"
+msgstr "Tempest"
+
+msgid "fetching"
+msgstr "Tempest에서 가져오는 중..."
+
+msgid "noStationHelp"
+msgstr "스테이션 ID가 없습니다.\nZepp > 프로필 > Tempest를 열고\n스테이션 ID를 입력하세요."
+
+msgid "noTokenHelp"
+msgstr "액세스 토큰이 없습니다.\nZepp > 프로필 > Tempest를 열고\n토큰을 입력하세요."
+
+msgid "authHelp"
+msgstr "Tempest가 토큰을 거부했습니다.\n앱 설정에서 확인하세요."
+
+msgid "badStationHelp"
+msgstr "스테이션 ID를 찾을 수 없습니다.\n앱 설정에서 확인하세요."
+
+msgid "badDataHelp"
+msgstr "스테이션에서 측정값을 보내지 않았습니다.\nTempest가 온라인인가요?"
+
+msgid "timeoutHelp"
+msgstr "Tempest가 제시간에 응답하지 않았습니다.\n휴대폰 연결이 느립니다."
+
+msgid "unreachable"
+msgstr "Tempest에 연결할 수 없습니다."
+
+msgid "noReading"
+msgstr "아직 측정값이 없습니다.\n새로고침 버튼을 누르세요."
+
+msgid "retry"
+msgstr "다시 시도"
+
+msgid "feels"
+msgstr "체감"
+
+msgid "gust"
+msgstr "돌풍"
+
+msgid "dewPoint"
+msgstr "이슬점"
+
+msgid "trendRising"
+msgstr "상승"
+
+msgid "trendFalling"
+msgstr "하강"
+
+msgid "trendSteady"
+msgstr "안정"
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "오늘 비"
+
+msgid "lightning"
+msgstr "번개"
+
+msgid "lastHour"
+msgstr "최근 1시간"
+
+msgid "lastStrike"
+msgstr "마지막 낙뢰"
+
+msgid "solar"
+msgstr "일사"
+
+msgid "sunset"
+msgstr "일몰"
+
+msgid "daylight"
+msgstr "일조"
+
+msgid "today"
+msgstr "오늘"
+
+msgid "tomorrow"
+msgstr "내일"
+
+msgid "noForecast"
+msgstr "예보가 없습니다."
+
+msgid "tapRefresh"
+msgstr "새로고침을 눌러 받으세요."
+
+msgid "stationFallback"
+msgstr "스테이션"
+
+msgid "stale"
+msgstr "이전 값"
+
+msgid "lastRefreshFailed"
+msgstr "마지막 새로고침 실패"
+
+msgid "conditionThunderstorm"
+msgstr "뇌우"
+
+msgid "conditionRaining"
+msgstr "비"
+
+msgid "conditionDaylight"
+msgstr "낮"
+
+msgid "conditionDuskDawn"
+msgstr "황혼 / 새벽"
+
+msgid "conditionNight"
+msgstr "밤"
+
+msgid "comfortStayIn"
+msgstr "실내로"
+
+msgid "comfortExtreme"
+msgstr "극한"
+
+msgid "comfortMuggy"
+msgstr "후덥지근"
+
+msgid "comfortBitterWind"
+msgstr "찬바람"
+
+msgid "comfortPleasant"
+msgstr "쾌적"
+
+msgid "comfortChilly"
+msgstr "쌀쌀"
+
+msgid "comfortMild"
+msgstr "온화"
+
+msgid "lightningAlert"
+msgstr "근처 번개"
+
+msgid "stationsLoading"
+msgstr "스테이션 불러오는 중..."
+
+msgid "noStations"
+msgstr "이 토큰으로 읽을 수 있는 스테이션이 없습니다."
+
+msgid "supportText"
+msgstr "앱을 다운로드해 주셔서 감사합니다! 후원: CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "다른 스테이션"
+
+msgid "rain"
+msgstr "비"
+
+msgid "wind"
+msgstr "바람"
+
+msgid "trend"
+msgstr "추세"
+
+msgid "noHistory"
+msgstr "아직 기록이 없습니다."
+
+msgid "historyHint"
+msgstr "앱을 열어 두면 기록됩니다."
+
+msgid "history24h"
+msgstr "최근 24시간"
+
+msgid "historyReadings"
+msgstr "측정값"
+
+msgid "fcClear"
+msgstr "맑음"
+
+msgid "fcFair"
+msgstr "좋은 날씨"
+
+msgid "fcPartlyCloudy"
+msgstr "부분적으로 흐림"
+
+msgid "fcCloudy"
+msgstr "흐림"
+
+msgid "fcDrizzle"
+msgstr "이슬비"
+
+msgid "fcRain"
+msgstr "비"
+
+msgid "fcShowers"
+msgstr "소나기"
+
+msgid "fcSnow"
+msgstr "눈"
+
+msgid "fcFog"
+msgstr "안개"
+
+msgid "fcWindy"
+msgstr "바람 많음"
+
+msgid "fcSevere"
+msgstr "악천후"

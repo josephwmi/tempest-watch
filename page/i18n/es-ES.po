@@ -1,8 +1,6 @@
 msgid "tempest"
 msgstr "Tempest"
 
-# Status and error text. `\n` starts a new line on the watch.
-
 msgid "fetching"
 msgstr "Obteniendo datos de Tempest..."
 
@@ -33,17 +31,11 @@ msgstr "Aún no hay lectura.\nPulsa el botón de actualizar para obtenerla."
 msgid "retry"
 msgstr "Reintentar"
 
-# Page 1: temperature
-
 msgid "feels"
 msgstr "Sensación"
 
-# Page 2: wind
-
 msgid "gust"
 msgstr "Racha"
-
-# Page 3: air
 
 msgid "dewPoint"
 msgstr "Punto de rocío"
@@ -56,8 +48,6 @@ msgstr "Bajando"
 
 msgid "trendSteady"
 msgstr "Estable"
-
-# Page 4: sun and rain
 
 msgid "uv"
 msgstr "UV"
@@ -77,17 +67,11 @@ msgstr "Último rayo"
 msgid "solar"
 msgstr "Solar"
 
-# Page 8 is the support screen.
-
-# Page 5: sunrise and sunset
-
 msgid "sunset"
 msgstr "Atardecer"
 
 msgid "daylight"
 msgstr "Luz de día"
-
-# Page 6: forecast
 
 msgid "today"
 msgstr "Hoy"
@@ -100,8 +84,6 @@ msgstr "Aún no hay pronóstico."
 
 msgid "tapRefresh"
 msgstr "Pulsa actualizar para obtenerlo."
-
-# The line above the numbers
 
 msgid "stationFallback"
 msgstr "Estación"
@@ -157,7 +139,62 @@ msgstr "Cargando estaciones..."
 msgid "noStations"
 msgstr "No se encontraron estaciones para este token."
 
-# Last page. Shown exactly as written; the "$" is literal.
-
 msgid "supportText"
 msgstr "¡Gracias por descargar esta app! Para donar: CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "Más estaciones"
+
+msgid "rain"
+msgstr "Lluvia"
+
+msgid "wind"
+msgstr "Viento"
+
+msgid "trend"
+msgstr "Tendencia"
+
+msgid "noHistory"
+msgstr "Aún no hay historial."
+
+msgid "historyHint"
+msgstr "Mantén la app abierta para crearlo."
+
+msgid "history24h"
+msgstr "Últimas 24 horas"
+
+msgid "historyReadings"
+msgstr "Lecturas"
+
+msgid "fcClear"
+msgstr "Despejado"
+
+msgid "fcFair"
+msgstr "Buen tiempo"
+
+msgid "fcPartlyCloudy"
+msgstr "Parcialmente nublado"
+
+msgid "fcCloudy"
+msgstr "Nublado"
+
+msgid "fcDrizzle"
+msgstr "Llovizna"
+
+msgid "fcRain"
+msgstr "Lluvia"
+
+msgid "fcShowers"
+msgstr "Chubascos"
+
+msgid "fcSnow"
+msgstr "Nieve"
+
+msgid "fcFog"
+msgstr "Niebla"
+
+msgid "fcWindy"
+msgstr "Ventoso"
+
+msgid "fcSevere"
+msgstr "Tiempo severo"

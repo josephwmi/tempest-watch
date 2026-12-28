@@ -3,6 +3,28 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.11.0
+
+- New **Lightning alerts in the background** setting, off by default. When on,
+  the watch asks for background permission once and checks every 15 minutes,
+  sending a notification and vibration for a new storm.
+- The phone settings no longer show the saved token back in the input. A **Clear
+  token** button removes just the token, and **Clear saved data** clears settings
+  and phone caches after a second confirming tap.
+- **Refresh while open** now offers 1, 5, 15 or 30 minutes (5 by default), or Off.
+- The shortcut card's middle line is selectable on the phone: Feels like (the
+  default), Rain today, Wind, or the temperature Trend.
+- The forecast screen translates Tempest's condition words, and each of the next
+  three hourly entries shows its rain chance.
+- A new **History** page shows the last 24 hours of readings kept on the watch:
+  the high and low, the reading count and a small 12-bar temperature chart.
+- The station page pages through more than five stations: four stations plus a
+  "More stations 1/N" row, so every station stays reachable.
+- New languages on the watch and phone settings: Italian, Japanese, Korean and
+  Simplified Chinese, alongside English, Spanish, German, French and Brazilian
+  Portuguese. The four new languages still need native review.
+- The App Service bundle is compiled and checked in every device package.
+
 ## 2.10.0
 
 - The watch starts the weather and config requests together and paints the last

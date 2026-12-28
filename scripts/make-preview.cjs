@@ -1,4 +1,4 @@
-// Regenerates the eight watch screens in docs/app-preview.html from the same
+// Regenerates the nine watch screens in docs/app-preview.html from the same
 // page/content.js the watch draws with, so the preview cannot describe an older
 // UI. The prose around them stays hand-written.
 //
@@ -26,9 +26,10 @@ const CAPTIONS = [
   ['3 · Air', 'Humidity, dew point, pressure with its rising or falling word.'],
   ['4 · Sun, rain, lightning', 'The last line becomes a strike count with its distance during a storm; otherwise it is the solar reading.'],
   ['5 · Sunrise and sunset', "The station's own clock times for today, and how much daylight the day has."],
-  ['6 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath, then the next hours."],
-  ['7 · Stations', 'Stations from your account. Tap one to switch; the current one is marked.'],
-  ['8 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
+  ['6 · Forecast', "Today's high and low from Tempest's daily forecast, its conditions and rain chance; tomorrow underneath, then the next hours with rain chance."],
+  ['7 · History', 'Last 24 hours of readings saved on the watch: the high/low range and a small temperature bar chart.'],
+  ['8 · Stations', 'Stations from your account. Tap one to switch; the current one is marked. More than five stations page with the last row.'],
+  ['9 · Support', 'The thank-you note, shown exactly as written. Nothing is gated behind it.']
 ]
 
 const T0 = 1700000000
@@ -149,7 +150,12 @@ function screen(page, described, lines, layout) {
   out.push(`          <div class="w-title" style="top:${px(layout.title.y)}">${esc(described.title)}</div>`)
   out.push(`          <div class="w-cond" style="top:${px(layout.cond.y)}">${esc(described.cond)}</div>`)
   for (const row of lines) {
-    const style = row.inline ? ` style="left:${px(row.at.x)};width:${px(row.at.w)};top:${px(row.at.y)};font-size:${px(row.at.font)}"` : ''
+    const style = row.inline
+      ? ` style="left:${px(row.at.x)};width:${px(row.at.w)};top:${px(row.at.y)};` +
+        (row.cls === 'w-bar'
+          ? `height:${px(row.at.h)};background:var(--${row.at.color})"`
+          : `font-size:${px(row.at.font)}"`)
+      : ''
     out.push(`          <div class="${row.cls}"${style}>${esc(row.text)}</div>`)
   }
   out.push('          <div class="btns"><span>‹</span><span>↻</span><span>›</span></div>')
@@ -173,10 +179,11 @@ function replaceRegion(src, name, body) {
 
 async function build() {
   const dir = stageSources()
-  const [content, format, metrics] = await Promise.all([
+  const [content, format, metrics, historyMod] = await Promise.all([
     import(pathToFileURL(path.join(dir, 'page/content.js')).href),
     import(pathToFileURL(path.join(dir, 'utils/format.js')).href),
-    import(pathToFileURL(path.join(dir, 'page/metrics.js')).href)
+    import(pathToFileURL(path.join(dir, 'page/metrics.js')).href),
+    import(pathToFileURL(path.join(dir, 'utils/history.js')).href)
   ])
 
   const po = readPo(PO)
@@ -190,7 +197,13 @@ async function build() {
   const storm = Object.assign({}, vm, { strikesLastHour: 3, lastStrikeDistance: 12 })
 
   // Twelve seconds after the reading: the age line says "now", as it would.
-  const opts = { t, nowMs: (T0 + 12) * 1000, forecast }
+  const historySamples = []
+  for (let i = 0; i < 12; i++) {
+    historySamples.push({ t: T0 - (11 - i) * 2 * 3600, temp: 18 + Math.sin(i / 2) * 5 + i * 0.3 })
+  }
+  const opts = { t, nowMs: (T0 + 12) * 1000, forecast, history: {
+    stationId: '123', units: 'metric', tempUnit: '\u00b0C', samples: historySamples
+  } }
   const layout = metrics.computeLayout(WATCH, WATCH, true)
 
   const stations = [
@@ -213,6 +226,25 @@ async function build() {
         { cls: 'w-small', text: described.small },
         { cls: 'w-hourly', text: described.hourly, inline: true, at: layout.hourly }
       ]
+    } else if (page === content.PAGE.HISTORY) {
+      lines = [
+        { cls: 'w-big', text: described.big },
+        { cls: 'w-mid', text: described.mid },
+        { cls: 'w-small', text: described.small }
+      ]
+      const chart = layout.historyChart
+      const summary = historyMod.historySummary(opts.history)
+      summary.bars.forEach((bar, i) => {
+        const fraction = bar.active ? Math.max(0.18, Math.min(1, bar.fraction)) : 0.06
+        const h = Math.max(1, chart.h * fraction)
+        const x = chart.x + i * (chart.barW + chart.gap)
+        lines.push({
+          cls: 'w-bar',
+          text: '',
+          inline: true,
+          at: { x: x, y: chart.y + chart.h - h, w: chart.barW, h: h, font: 1, color: bar.active ? 'accent' : 'dim' }
+        })
+      })
     } else if (page === content.PAGE.STATIONS) {
       lines = stations.map((station, i) => ({
         cls: 'w-line',

@@ -1,0 +1,149 @@
+msgid "title"
+msgstr "Tempest 气象站"
+
+msgid "intro"
+msgstr "输入你的 Tempest 站点 ID 和个人访问令牌。两者都必需。手表应用会显示你后院的温度、湿度、风、气压和降雨。"
+
+msgid "stationId"
+msgstr "站点 ID"
+
+msgid "token"
+msgstr "个人访问令牌（必需）"
+
+msgid "listStations"
+msgstr "列出我的站点"
+
+msgid "pickStation"
+msgstr "站点"
+
+msgid "stationsAsking"
+msgstr "正在查找你的站点。如果没有显示，请在手表上打开 Tempest。"
+
+msgid "pickStationHint"
+msgstr "在上方选择站点，或输入其 ID。"
+
+msgid "oneStation"
+msgstr "该令牌只能读取一个站点。"
+
+msgid "whereToFind"
+msgstr "在 tempestwx.com › Settings › Stations ›（点击站点）› Status › \"Station ID\" 查找 ID。在 tempestwx.com › Settings › Data Authorizations › Create Token 创建令牌。Tempest 拒绝没有令牌的请求。"
+
+msgid "units"
+msgstr "单位"
+
+msgid "unitsImperial"
+msgstr "英制（F、mph、inHg、in）"
+
+msgid "unitsMetric"
+msgstr "公制（C、km/h、hPa、mm）"
+
+msgid "autoRefresh"
+msgstr "打开时自动刷新"
+
+msgid "autoOff"
+msgstr "关闭（仅刷新按钮）"
+
+msgid "auto1"
+msgstr "每 1 分钟"
+
+msgid "auto5"
+msgstr "每 5 分钟"
+
+msgid "auto15"
+msgstr "每 15 分钟"
+
+msgid "auto30"
+msgstr "每 30 分钟"
+
+msgid "autoHint"
+msgstr "选择 Tempest 打开时手表获取新读数的频率。选择关闭可省电，并用中间按钮刷新。"
+
+msgid "savedStation"
+msgstr "已保存。站点 ID："
+
+msgid "notSetYet"
+msgstr "尚未保存站点。"
+
+msgid "test"
+msgstr "测试连接"
+
+msgid "enterIdFirst"
+msgstr "请先输入站点 ID。"
+
+msgid "enterTokenFirst"
+msgstr "请先输入个人访问令牌。每次请求都需要它。"
+
+msgid "tokenMissing"
+msgstr "（仍缺少访问令牌）"
+
+msgid "howToRead"
+msgstr "手表上：大数字是当前温度。用 < 和 > 查看风、空气（湿度、露点、气压）、日照/降雨、日出/日落、预报及未来几小时、24 小时历史和你的站点。中间按钮再次获取。"
+
+msgid "swipeHint"
+msgstr "在手表应用中下拉刷新，或重新打开应用。"
+
+msgid "errNoAnswer"
+msgstr "手机端服务没有响应。确认手表已连接 Zepp 应用，然后再次点击测试。"
+
+msgid "checkingOnWatch"
+msgstr "正在检查… 现在请在手表上打开 Tempest。几秒内结果会显示在这里。"
+
+msgid "checkingShort"
+msgstr "正在等待手表…"
+
+msgid "tokenPlaceholder"
+msgstr "输入个人访问令牌"
+
+msgid "tokenPlaceholderSaved"
+msgstr "已保存的令牌已隐藏。输入新令牌以替换。"
+
+msgid "tokenHidden"
+msgstr "已保存的令牌出于安全考虑已隐藏。仅在需要替换时输入新令牌。"
+
+msgid "clearToken"
+msgstr "清除令牌"
+
+msgid "tokenCleared"
+msgstr "令牌已清除。添加令牌后才能获取读数。"
+
+msgid "cardLine"
+msgstr "快捷卡片中间行"
+
+msgid "cardFeels"
+msgstr "体感温度"
+
+msgid "cardRain"
+msgstr "今日降雨"
+
+msgid "cardWind"
+msgstr "风"
+
+msgid "cardTrend"
+msgstr "温度趋势"
+
+msgid "cardHint"
+msgstr "选择快捷卡片上大温度与天气之间的那一行。"
+
+msgid "backgroundAlerts"
+msgstr "后台闪电提醒"
+
+msgid "bgOff"
+msgstr "关闭"
+
+msgid "bgOn"
+msgstr "开启（每 15 分钟检查）"
+
+msgid "bgHint"
+msgstr "可选。手表会请求后台权限，每 15 分钟检查新闪电，并发送带振动的通知。这会消耗更多电量。更改后请在手表上打开一次 Tempest，以启动或停止检查。"
+
+msgid "clearData"
+msgstr "清除保存的数据"
+
+msgid "confirmClear"
+msgstr "再次点击以清除设置和缓存"
+
+msgid "clearedData"
+msgstr "设置、令牌和手机缓存已清除。"
+
+msgid "clearHint"
+msgstr "清除令牌，或清除所有保存的设置和手机缓存。手表下次打开时会读取更改。"

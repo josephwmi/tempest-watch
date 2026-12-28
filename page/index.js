@@ -9,15 +9,18 @@ import {
 } from '@zos/interaction'
 import { getText } from '@zos/i18n'
 import { Vibrator, VIBRATOR_SCENE_SHORT_LIGHT } from '@zos/sensor'
+import { start as startAppService, stop as stopAppService } from '@zos/app-service'
+import { queryPermission, requestPermission } from '@zos/app'
 
 import {
-  AUTO_REFRESH_MS,
   ERR,
   FORECAST_TTL_MS,
   STALE_AFTER_S,
   STATIONS_TTL_MS,
+  hasToken,
   isConfigured,
-  normalizeConfig
+  normalizeConfig,
+  refreshIntervalMs
 } from '../utils/constants'
 import {
   readLastReading,
@@ -25,12 +28,24 @@ import {
   clearLastReading,
   saveCachedView,
   readCachedView,
-  clearCachedView
+  clearCachedView,
+  saveCardConfig,
+  readHistory,
+  recordHistory,
+  clearHistory
 } from '../utils/watchstore'
-import { SNAPSHOT_VERSION, trendsBetween } from '../utils/lastreading'
+import {
+  SNAPSHOT_VERSION,
+  trendsBetween,
+  tempTrendBetween,
+  isNewLightningAlert,
+  hasLightningAlert
+} from '../utils/lastreading'
+import { historySummary } from '../utils/history'
+import { BG_SERVICE_FILE, BG_PERMISSION } from '../utils/bglightning'
 
 import { PAGE, PAGES, describeHeader, describePage, pageWidgets, PAGE_WIDGETS } from './content'
-import { computeLayout, dotX, stationRow } from './metrics'
+import { computeLayout, dotX, stationRow, historyBar } from './metrics'
 
 const logger = Logger.getLogger('tempest-page')
 
@@ -69,24 +84,6 @@ function vibrateOnce() {
   } catch (e) {
     logger.log('vibration unavailable: ' + e)
   }
-}
-
-function hasLightningAlert(view) {
-  return !!(view && view.strikesLastHour > 0)
-}
-
-// A new alert is a storm the card did not already show, or a newer strike in
-// the same storm. The cached snapshot is what the card last drew, so reopening
-// the app on the same reading does not buzz again.
-function isNewLightningAlert(prev, next) {
-  if (!hasLightningAlert(next)) return false
-  if (!prev || prev.v !== SNAPSHOT_VERSION) return true
-  if (prev.stationId && next.stationId && prev.stationId !== next.stationId) return true
-  if (!prev.strikesLastHour) return true
-  const nextEpoch = Number(next.lastStrikeEpoch) || 0
-  const prevEpoch = Number(prev.lastStrikeEpoch) || 0
-  if (nextEpoch && prevEpoch && nextEpoch > prevEpoch) return true
-  return Number(next.strikesLastHour) > Number(prev.strikesLastHour)
 }
 
 function label(opts) {
@@ -149,8 +146,17 @@ Page(
       stationsAt: 0,
       stationsLoading: false,
       stationChanging: false,
+      stationPage: 0,
       stationsError: '',
       stationsErrorText: '',
+      history: null,
+      historyBars: [],
+      statusShown: false,
+      bgStarted: false,
+      bgStarting: false,
+      bgWanted: false,
+      bgDenied: false,
+      bgStopped: false,
       config: null,
       error: null,
       errorText: '',
@@ -180,6 +186,7 @@ Page(
       // it at once, then let the fresh reading replace it.
       const cached = readCachedView()
       if (cached && cached.updatedAt) this.state.view = cached
+      this.state.history = readHistory()
 
       // Start the reading now: the phone side reads its own config, so the
       // watch does not need to wait for GET_CONFIG before asking for weather.
@@ -189,13 +196,23 @@ Page(
         .then((data) => {
           const config = normalizeConfig(data && data.config)
           this.state.config = config
+          saveCardConfig(config.cardLine)
+          this.syncBackgroundService(config)
+          const ready = isConfigured(config) && hasToken(config)
           const view = this.state.view
           if (view && (
-            !isConfigured(config) ||
+            !ready ||
             (view.stationId && config.stationId !== view.stationId) ||
             (view.units && config.units !== view.units)
           )) {
             this.state.view = null
+          }
+          if (!ready) {
+            clearCachedView()
+            clearLastReading()
+            clearHistory()
+            this.state.history = null
+            this.state.trends = {}
           }
           this.paintStatus()
           if (data && data.pendingTest) this.collectPendingTest()
@@ -205,6 +222,79 @@ Page(
           if (!this.state.config) this.state.config = normalizeConfig({})
           this.paintStatus()
         })
+    },
+
+    // The App Service polls every 15 minutes only while the phone setting is
+    // on. The permission is asked for when the user opts in, never at install.
+    syncBackgroundService(cfg) {
+      const want = !!(cfg && cfg.backgroundAlerts)
+      if (!want) {
+        this.state.bgWanted = false
+        this.state.bgDenied = false
+        if (this.state.bgStarted || !this.state.bgStopped) {
+          // Stop once per page session as well: a service started in an older
+          // session must stop when the phone setting is now off.
+          this.state.bgStarted = false
+          this.state.bgStopped = true
+          try {
+            stopAppService({ file: BG_SERVICE_FILE, complete_func: () => {} })
+          } catch (e) {
+            logger.log('background stop unavailable: ' + e)
+          }
+        }
+        return
+      }
+      this.state.bgStopped = false
+      if (this.state.bgStarted || this.state.bgStarting || this.state.bgWanted || this.state.bgDenied) return
+      this.state.bgWanted = true
+      let authorized = false
+      try {
+        const checked = queryPermission({ permissions: [BG_PERMISSION] })
+        authorized = Array.isArray(checked) && checked[0] === 2
+      } catch (e) {
+        authorized = false
+      }
+      if (authorized) {
+        this.startBackgroundService()
+        return
+      }
+      try {
+        requestPermission({
+          permissions: [BG_PERMISSION],
+          callback: (result) => {
+            const ok = Array.isArray(result) ? result[0] === 2 : result === 2
+            this.state.bgWanted = false
+            if (ok && this.state.config && this.state.config.backgroundAlerts) {
+              this.startBackgroundService()
+            } else if (!ok) {
+              this.state.bgDenied = true
+              logger.log('background permission denied')
+            }
+          }
+        })
+      } catch (e) {
+        this.state.bgWanted = false
+        logger.log('background permission unavailable: ' + e)
+      }
+    },
+
+    startBackgroundService() {
+      if (this.state.bgStarted || this.state.bgStarting) return
+      if (!this.state.config || !this.state.config.backgroundAlerts) return
+      this.state.bgStarting = true
+      try {
+        startAppService({
+          file: BG_SERVICE_FILE,
+          complete_func: (res) => {
+            this.state.bgStarting = false
+            this.state.bgStarted = !!(res && res.result)
+            if (!this.state.bgStarted) logger.log('background service did not start')
+          }
+        })
+      } catch (e) {
+        this.state.bgStarting = false
+        logger.log('background service unavailable: ' + e)
+      }
     },
 
     // The phone's settings page cannot always reach the side service. When it
@@ -309,6 +399,22 @@ Page(
       // message from the station page.
       w.note = text(L.note, { color: COLOR_WARN })
       w.note.setProperty(hmUI.prop.VISIBLE, false)
+
+      // History page: twelve small bars, bottom aligned, hidden on other pages.
+      this.state.historyBars = []
+      for (let i = 0; i < L.historyChart.bars; i++) {
+        const r = historyBar(L, i)
+        const bar = hmUI.createWidget(hmUI.widget.FILL_RECT, {
+          x: r.x,
+          y: r.y,
+          w: r.w,
+          h: r.h,
+          radius: 2,
+          color: COLOR_BTN
+        })
+        bar.setProperty(hmUI.prop.VISIBLE, false)
+        this.state.historyBars.push(bar)
+      }
 
       const B = L.buttons
       w.prev = makeButton('\u2039', B.prev, B.font, () => this.turn(-1))
@@ -530,7 +636,7 @@ Page(
       this.state.refreshTimer = setTimeout(() => {
         this.state.refreshTimer = null
         this.load(true)
-      }, AUTO_REFRESH_MS)
+      }, refreshIntervalMs(cfg))
     },
 
     refreshAge() {
@@ -554,7 +660,8 @@ Page(
         nowMs: Date.now(),
         stale: this.isStale(),
         trends: this.state.trends,
-        forecast: this.state.forecast
+        forecast: this.state.forecast,
+        history: this.state.history
       }
     },
 
@@ -572,6 +679,7 @@ Page(
       this.state.stationsAt = 0
       this.state.stationsLoading = false
       this.state.stationChanging = false
+      this.state.stationPage = 0
       this.state.stationsError = ''
       this.state.stationsErrorText = ''
     },
@@ -590,19 +698,32 @@ Page(
         const configChanged = !!before && (
           before.units !== next.units || before.stationId !== next.stationId || before.token !== next.token
         )
+        const stationChanged = !!before && before.stationId !== next.stationId
+        const tokenChanged = !!before && before.token !== next.token
+        const unitsChanged = !!before && before.units !== next.units
         this.state.config = next
         if (configChanged) {
           this.invalidateForecast()
           this.invalidateReading()
         }
-        if (before && before.stationId !== next.stationId) {
+        if (stationChanged || tokenChanged || unitsChanged) {
+          clearHistory()
+          this.state.history = null
+        }
+        const ready = isConfigured(next) && hasToken(next)
+        if (stationChanged || tokenChanged || !ready) {
           this.state.view = null
+          this.state.trends = {}
           clearCachedView()
           clearLastReading()
         }
-        if (before && before.token !== next.token) this.invalidateStations()
+        if (tokenChanged) this.invalidateStations()
+        if (!before || before.cardLine !== next.cardLine) saveCardConfig(next.cardLine)
+        if (!before || before.backgroundAlerts !== next.backgroundAlerts) this.syncBackgroundService(next)
+        if (!before || before.refreshMinutes !== next.refreshMinutes || before.autoRefresh !== next.autoRefresh) {
+          this.scheduleAutoRefresh()
+        }
         this.paintStatus()
-        this.scheduleAutoRefresh()
         // The side service already fetches and pushes WEATHER after a settings
         // change, so the watch must not ask for it again here.
         if (this.pageNeedsForecast(this.state.page)) this.ensureForecast(false)
@@ -700,6 +821,7 @@ Page(
             this.state.stations = params.stations
             this.state.stationsAt = Date.now()
             this.state.stationsError = ''
+            this.state.stationPage = this.stationPageForCurrent()
           } else {
             this.state.stationsError = params.error || ERR.NETWORK
             this.state.stationsErrorText = params.message || ''
@@ -717,21 +839,44 @@ Page(
         })
     },
 
-    visibleStations() {
-      const limit = L.stations.count
+    // Up to five rows. When the account has more than five stations, four rows
+    // show stations and the fifth row pages to the next stations, so every
+    // station stays reachable without a typed ID.
+    stationPageSize() {
       const list = this.state.stations || []
-      if (list.length <= limit) return list.slice()
+      return list.length > L.stations.count ? L.stations.count - 1 : L.stations.count
+    },
+
+    stationPageCount() {
+      const list = this.state.stations || []
+      const size = this.stationPageSize()
+      return Math.max(1, Math.ceil(list.length / Math.max(1, size)))
+    },
+
+    stationPageForCurrent() {
+      const list = this.state.stations || []
+      if (list.length <= L.stations.count) return 0
       const current = this.state.config && this.state.config.stationId
-      let at = -1
+      const size = this.stationPageSize()
       for (let i = 0; i < list.length; i++) {
-        if (list[i].id === current) {
-          at = i
-          break
-        }
+        if (list[i].id === current) return Math.floor(i / size)
       }
-      const ordered = list.slice()
-      if (at > 0) ordered.unshift(ordered.splice(at, 1)[0])
-      return ordered.slice(0, limit)
+      return 0
+    },
+
+    visibleStations() {
+      const list = this.state.stations || []
+      const size = this.stationPageSize()
+      const pages = this.stationPageCount()
+      const page = Math.max(0, Math.min(pages - 1, this.state.stationPage || 0))
+      return list.slice(page * size, page * size + size)
+    },
+
+    nextStationPage() {
+      const pages = this.stationPageCount()
+      if (pages <= 1) return
+      this.state.stationPage = ((this.state.stationPage || 0) + 1) % pages
+      this.paintStatus()
     },
 
     stationMessage() {
@@ -750,8 +895,12 @@ Page(
 
     selectStation(index) {
       if (this.state.stationChanging) return
-      const station = this.visibleStations()[index]
-      if (!station) return
+      const list = this.visibleStations()
+      const station = list[index]
+      if (!station) {
+        if (index === list.length && this.stationPageCount() > 1) this.nextStationPage()
+        return
+      }
       const cfg = this.state.config
       if (cfg && station.id === cfg.stationId) return
       const seq = this.state.stationsSeq
@@ -794,11 +943,18 @@ Page(
       this.clearRequestTimeout()
       this.state.loading = false
       const params = data || {}
-      if (params.config) this.state.config = normalizeConfig(params.config)
+      if (params.config) {
+        const before = this.state.config
+        const next = normalizeConfig(params.config)
+        if (before && before.cardLine !== next.cardLine) saveCardConfig(next.cardLine)
+        if (before && before.backgroundAlerts !== next.backgroundAlerts) this.syncBackgroundService(next)
+        this.state.config = next
+      }
       const prev = readLastReading()
       if (params.ok) {
         // Compared with the reading already stored, before this one replaces it.
         this.state.trends = trendsBetween(prev, params, Date.now())
+        const tempTrend = tempTrendBetween(prev, params)
         this.state.view = params
         this.state.error = null
         this.state.stale = false
@@ -806,9 +962,10 @@ Page(
           prev.stationId !== params.stationId || prev.units !== params.units ||
           prev.updatedAt !== params.updatedAt
         if (changed) {
-          saveLastReading(params)
+          saveLastReading(params, { trend: tempTrend })
           saveCachedView(params)
         }
+        this.state.history = recordHistory(params)
         if (isNewLightningAlert(prev, params)) vibrateOnce()
         this.paintView()
         this.paintSupport()
@@ -851,16 +1008,51 @@ Page(
       pageWidgets(this.state.page).forEach((name) => {
         if (d[name] !== undefined) setText(w[name], d[name], cache, name)
       })
+      this.paintHistoryChart(!this.state.statusShown)
+    },
+
+    paintHistoryChart(pageVisible) {
+      const bars = this.state.historyBars || []
+      if (!bars.length) return
+      const cache = this.state.paintCache
+      const show = pageVisible && this.state.page === PAGE.HISTORY
+      if (!show) {
+        bars.forEach((bar, i) => setProp(bar, hmUI.prop.VISIBLE, false, cache, 'hist:' + i + ':visible'))
+        return
+      }
+      const summary = historySummary(this.state.history)
+      const c = L.historyChart
+      bars.forEach((bar, i) => {
+        const info = summary.bars[i] || { active: false, fraction: 0 }
+        const fraction = info.active ? Math.max(0.18, Math.min(1, info.fraction)) : 0.06
+        const h = Math.max(2, Math.round(c.h * fraction))
+        const r = historyBar(L, i)
+        setProp(bar, hmUI.prop.VISIBLE, true, cache, 'hist:' + i + ':visible')
+        setProp(bar, hmUI.prop.X, r.x, cache, 'hist:' + i + ':x')
+        setProp(bar, hmUI.prop.Y, r.y + c.h - h, cache, 'hist:' + i + ':y')
+        setProp(bar, hmUI.prop.W, r.w, cache, 'hist:' + i + ':w')
+        setProp(bar, hmUI.prop.H, h, cache, 'hist:' + i + ':h')
+        setProp(bar, hmUI.prop.COLOR, info.active ? COLOR_ACCENT : COLOR_BTN, cache, 'hist:' + i + ':color')
+      })
     },
 
     paintStationButtons(pageVisible) {
       const list = this.visibleStations()
+      const pages = this.stationPageCount()
+      const pager = pages > 1
+      const page = Math.max(0, Math.min(pages - 1, this.state.stationPage || 0))
       const current = this.state.config && this.state.config.stationId
       const cache = this.state.paintCache
       this.state.stationBtns.forEach((btn, i) => {
-        const visible = pageVisible && this.state.page === PAGE.STATIONS && i < list.length
+        const isPager = pager && i === list.length
+        const visible = pageVisible && this.state.page === PAGE.STATIONS && (i < list.length || isPager)
         setProp(btn, hmUI.prop.VISIBLE, visible, cache, 'station:' + i + ':visible')
         if (!visible) return
+        if (isPager) {
+          const arrow = page + 1 < pages ? '\u203a' : '\u21bb'
+          setText(btn, getText('moreStations') + '  ' + (page + 1) + '/' + pages + ' ' + arrow, cache, 'station:' + i + ':text')
+          return
+        }
         const station = list[i]
         setText(btn, (station.id === current ? '\u2713 ' : '') + station.name, cache, 'station:' + i + ':text')
       })
@@ -911,6 +1103,7 @@ Page(
       }
 
       const showStatus = !!message
+      this.state.statusShown = showStatus
       setProp(w.status, hmUI.prop.VISIBLE, showStatus, cache, 'statusVisible')
       setText(w.status, message, cache, 'statusText')
       setProp(w.retry, hmUI.prop.VISIBLE, showStatus && retry, cache, 'retryVisible')
@@ -960,6 +1153,7 @@ Page(
         }
       }
       this.paintStationButtons(pageVisible)
+      this.paintHistoryChart(pageVisible)
     },
 
     paintSupport() {

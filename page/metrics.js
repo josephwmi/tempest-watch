@@ -24,6 +24,7 @@ const REF = {
     mid: { m: 40, y: 186, h: 34, font: 28 },
     small: { m: 40, y: 222, h: 30, font: 24 },
     hourly: { m: 40, y: 254, h: 28, font: 20 },
+    historyChart: { w: 216, y: 256, h: 30, gap: 6, bars: 12 },
     stations: { m: 70, y: 108, h: 30, gap: 4, font: 20, count: 5 },
     status: { m: 50, y: 96, h: 130, font: 26 },
     retry: { w: 324, y: 240, h: 78, font: 28 },
@@ -45,6 +46,7 @@ const REF = {
     mid: { m: 16, y: 196, h: 34, font: 28 },
     small: { m: 16, y: 234, h: 30, font: 24 },
     hourly: { m: 16, y: 264, h: 26, font: 20 },
+    historyChart: { w: 252, y: 270, h: 44, gap: 6, bars: 12 },
     stations: { m: 20, y: 108, h: 36, gap: 6, font: 20, count: 5 },
     status: { m: 20, y: 96, h: 150, font: 26 },
     retry: { w: 324, y: 256, h: 72, font: 28 },
@@ -108,6 +110,22 @@ export function computeLayout(width, height, round) {
     size: size
   }
 
+  const hist = ref.historyChart
+  const histBars = hist.bars
+  const histGap = Math.max(2, X(hist.gap))
+  const histW = X(hist.w)
+  const barW = Math.max(2, Math.floor((histW - histGap * (histBars - 1)) / histBars))
+  const histTotal = barW * histBars + histGap * (histBars - 1)
+  out.historyChart = {
+    x: Math.round((width - histTotal) / 2),
+    y: Y(hist.y),
+    w: histTotal,
+    h: Y(hist.h),
+    bars: histBars,
+    barW: barW,
+    gap: histGap
+  }
+
   const sm = X(ref.stations.m)
   out.stations = {
     x: sm,
@@ -132,5 +150,17 @@ export function dotX(layout, i, count) {
 export function stationRow(layout, i) {
   const s = layout.stations
   return { x: s.x, y: s.y + i * (s.h + s.gap), w: s.w, h: s.h }
+}
+
+// Rect of chart bar i before its height is set. Bars grow upward from the same
+// bottom edge.
+export function historyBar(layout, i) {
+  const c = layout.historyChart
+  return {
+    x: c.x + i * (c.barW + c.gap),
+    y: c.y,
+    w: c.barW,
+    h: c.h
+  }
 }
 

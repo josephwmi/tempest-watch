@@ -1,0 +1,200 @@
+msgid "tempest"
+msgstr "Tempest"
+
+msgid "fetching"
+msgstr "Recupero da Tempest..."
+
+msgid "noStationHelp"
+msgstr "Nessuna stazione impostata.\nApri Zepp > Profilo > Tempest\ne inserisci l'ID stazione."
+
+msgid "noTokenHelp"
+msgstr "Nessun token di accesso impostato.\nApri Zepp > Profilo > Tempest\ne inserisci il token."
+
+msgid "authHelp"
+msgstr "Tempest ha rifiutato il token.\nControllalo nelle impostazioni dell'app."
+
+msgid "badStationHelp"
+msgstr "ID stazione non trovato.\nControllalo nelle impostazioni dell'app."
+
+msgid "badDataHelp"
+msgstr "La stazione non ha inviato letture.\nTempest è online?"
+
+msgid "timeoutHelp"
+msgstr "Tempest non ha risposto in tempo.\nLa connessione del telefono è lenta."
+
+msgid "unreachable"
+msgstr "Impossibile raggiungere Tempest."
+
+msgid "noReading"
+msgstr "Ancora nessuna lettura.\nTocca il pulsante di aggiornamento per recuperarla."
+
+msgid "retry"
+msgstr "Riprova"
+
+msgid "feels"
+msgstr "Percepita"
+
+msgid "gust"
+msgstr "Raffica"
+
+msgid "dewPoint"
+msgstr "Punto di rugiada"
+
+msgid "trendRising"
+msgstr "In salita"
+
+msgid "trendFalling"
+msgstr "In calo"
+
+msgid "trendSteady"
+msgstr "Stabile"
+
+msgid "uv"
+msgstr "UV"
+
+msgid "rainToday"
+msgstr "Pioggia oggi"
+
+msgid "lightning"
+msgstr "Fulmini"
+
+msgid "lastHour"
+msgstr "nell'ultima ora"
+
+msgid "lastStrike"
+msgstr "Ultimo fulmine"
+
+msgid "solar"
+msgstr "Solare"
+
+msgid "sunset"
+msgstr "Tramonto"
+
+msgid "daylight"
+msgstr "Luce"
+
+msgid "today"
+msgstr "Oggi"
+
+msgid "tomorrow"
+msgstr "Domani"
+
+msgid "noForecast"
+msgstr "Ancora nessuna previsione."
+
+msgid "tapRefresh"
+msgstr "Tocca aggiorna per recuperarla."
+
+msgid "stationFallback"
+msgstr "Stazione"
+
+msgid "stale"
+msgstr "Vecchio"
+
+msgid "lastRefreshFailed"
+msgstr "Ultimo aggiornamento non riuscito"
+
+msgid "conditionThunderstorm"
+msgstr "Temporale"
+
+msgid "conditionRaining"
+msgstr "Pioggia"
+
+msgid "conditionDaylight"
+msgstr "Giorno"
+
+msgid "conditionDuskDawn"
+msgstr "Crepuscolo / alba"
+
+msgid "conditionNight"
+msgstr "Notte"
+
+msgid "comfortStayIn"
+msgstr "Resta dentro"
+
+msgid "comfortExtreme"
+msgstr "Estremo"
+
+msgid "comfortMuggy"
+msgstr "Afoso"
+
+msgid "comfortBitterWind"
+msgstr "Vento gelido"
+
+msgid "comfortPleasant"
+msgstr "Piacevole"
+
+msgid "comfortChilly"
+msgstr "Fresco"
+
+msgid "comfortMild"
+msgstr "Mite"
+
+msgid "lightningAlert"
+msgstr "Fulmini vicini"
+
+msgid "stationsLoading"
+msgstr "Carico stazioni..."
+
+msgid "noStations"
+msgstr "Nessuna stazione trovata per questo token."
+
+msgid "supportText"
+msgstr "Grazie per aver scaricato questa app! Per donare: CashApp: $JosephWMI"
+
+msgid "moreStations"
+msgstr "Altre stazioni"
+
+msgid "rain"
+msgstr "Pioggia"
+
+msgid "wind"
+msgstr "Vento"
+
+msgid "trend"
+msgstr "Tendenza"
+
+msgid "noHistory"
+msgstr "Ancora nessuno storico."
+
+msgid "historyHint"
+msgstr "Tieni l'app aperta per crearlo."
+
+msgid "history24h"
+msgstr "Ultime 24 ore"
+
+msgid "historyReadings"
+msgstr "Letture"
+
+msgid "fcClear"
+msgstr "Sereno"
+
+msgid "fcFair"
+msgstr "Bel tempo"
+
+msgid "fcPartlyCloudy"
+msgstr "Parzialmente nuvoloso"
+
+msgid "fcCloudy"
+msgstr "Nuvoloso"
+
+msgid "fcDrizzle"
+msgstr "Pioggerella"
+
+msgid "fcRain"
+msgstr "Pioggia"
+
+msgid "fcShowers"
+msgstr "Rovesci"
+
+msgid "fcSnow"
+msgstr "Neve"
+
+msgid "fcFog"
+msgstr "Nebbia"
+
+msgid "fcWindy"
+msgstr "Ventoso"
+
+msgid "fcSevere"
+msgstr "Maltempo"
