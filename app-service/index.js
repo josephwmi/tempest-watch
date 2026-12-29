@@ -32,6 +32,7 @@ function readState() {
     const value = storage().getItem(BG_ALERT_KEY, null)
     return value && typeof value === 'object' ? value : null
   } catch (e) {
+    logger.log('alert state read failed: ' + e)
     return null
   }
 }
@@ -40,7 +41,7 @@ function writeState(next) {
   try {
     storage().setItem(BG_ALERT_KEY, next)
   } catch (e) {
-    // best effort
+    logger.log('alert state write failed: ' + e)
   }
 }
 
@@ -103,6 +104,7 @@ AppService({
   onInit() {
     if (initialised) return
     initialised = true
+    logger.log('background service onInit')
     const stored = readState()
     if (!stored || !stored.lastCheckAt) {
       // Wait one interval after opt-in instead of hitting BLE while the user
@@ -122,6 +124,7 @@ AppService({
 
   onDestroy() {
     initialised = false
+    logger.log('background service onDestroy')
     try {
       if (messaging) messaging.disConnect()
     } catch (e) {

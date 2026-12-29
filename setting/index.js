@@ -17,6 +17,29 @@ import {
 import { isAnswer, packRequest, parse } from '../utils/pending'
 import { isStationsAnswer, packStationsRequest } from '../utils/stations'
 
+// The phone settings runtime (app-settings 1.0.1) binds a Select to a
+// settings key. It ignores a plain `value` prop, so the first paint would show
+// an empty box. Keep one small scalar key for each Select next to the JSON
+// config; the side service still reads only SETTINGS_KEY.
+const MIRROR_KEYS = {
+  stationId: 'tempestSettingStation',
+  units: 'tempestSettingUnits',
+  refresh: 'tempestSettingRefresh',
+  cardLine: 'tempestSettingCardLine',
+  backgroundAlerts: 'tempestSettingBackgroundAlerts'
+}
+
+function reloadPage(delay) {
+  if (typeof location === 'undefined' || !location || typeof location.reload !== 'function') return
+  setTimeout(() => {
+    try {
+      location.reload()
+    } catch (e) {
+      // the config is intact even if the reload is blocked
+    }
+  }, delay)
+}
+
 const card = {
   padding: '14px 16px',
   marginBottom: '12px',
@@ -53,8 +76,38 @@ function readCfg(props) {
   }
 }
 
+function mirrorValues(cfg) {
+  return {
+    stationId: cfg.stationId,
+    units: cfg.units,
+    refresh: cfg.autoRefresh ? String(cfg.refreshMinutes) : 'off',
+    cardLine: cfg.cardLine,
+    backgroundAlerts: cfg.backgroundAlerts ? 'on' : 'off'
+  }
+}
+
+// Returns how many keys were missing or stale. A reload after that resets the
+// runtime's Select widgets, which keep their first value until remounted.
+function syncMirrors(props, cfg) {
+  const values = mirrorValues(cfg)
+  let changed = 0
+  for (const name of Object.keys(MIRROR_KEYS)) {
+    const key = MIRROR_KEYS[name]
+    try {
+      if (props.settingsStorage.getItem(key) !== values[name]) {
+        props.settingsStorage.setItem(key, values[name])
+        changed++
+      }
+    } catch (e) {
+      // the main JSON config still works if a scalar copy cannot be saved
+    }
+  }
+  return changed
+}
+
 function storeCfg(props, cfg) {
   props.settingsStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg))
+  syncMirrors(props, cfg)
 }
 
 function readStorage(props, key) {
@@ -158,6 +211,7 @@ function render(page) {
             Select({
               label: gettext('pickStation'),
               value: cfg.stationId,
+              settingsKey: MIRROR_KEYS.stationId,
               options: page.state.stations.map((station) => ({
                 name: station.name,
                 value: station.id
@@ -180,6 +234,7 @@ function render(page) {
       Select({
         label: gettext('units'),
         value: cfg.units,
+        settingsKey: MIRROR_KEYS.units,
         options: [
           { name: gettext('unitsImperial'), value: 'imperial' },
           { name: gettext('unitsMetric'), value: 'metric' }
@@ -196,6 +251,7 @@ function render(page) {
         Select({
           label: gettext('autoRefresh'),
           value: cfg.autoRefresh ? String(cfg.refreshMinutes) : 'off',
+          settingsKey: MIRROR_KEYS.refresh,
           options: [
             { name: gettext('autoOff'), value: 'off' },
             { name: gettext('auto1'), value: '1' },
@@ -222,6 +278,7 @@ function render(page) {
         Select({
           label: gettext('cardLine'),
           value: CARD_LINES.indexOf(cfg.cardLine) !== -1 ? cfg.cardLine : 'feels',
+          settingsKey: MIRROR_KEYS.cardLine,
           options: [
             { name: gettext('cardFeels'), value: 'feels' },
             { name: gettext('cardRain'), value: 'rain' },
@@ -243,6 +300,7 @@ function render(page) {
       Select({
         label: gettext('backgroundAlerts'),
         value: cfg.backgroundAlerts ? 'on' : 'off',
+        settingsKey: MIRROR_KEYS.backgroundAlerts,
         options: [
           { name: gettext('bgOff'), value: 'off' },
           { name: gettext('bgOn'), value: 'on' }
@@ -377,6 +435,9 @@ AppSettingsPage({
       }
       this.startPolling()
       this.rerender()
+      // Select widgets keep their old value when the config changes under
+      // them. Reload once so every choice shows the reset default again.
+      reloadPage(250)
     },
 
   rerender() {
@@ -583,6 +644,13 @@ AppSettingsPage({
   build(props) {
     this.state.props = props
     this.state.cfg = readCfg(props)
+    // Upgrade configs saved before the scalar Select keys existed. Reload once
+    // so the selects show the values instead of an empty first paint.
+    const filled = syncMirrors(props, this.state.cfg)
+    if (filled > 0 && !this.mirrorReload) {
+      this.mirrorReload = true
+      reloadPage(150)
+    }
     // The settings app runs build() again on every storage change and on every
     // rerender. Keep the token draft, notice and the two-tap confirm flag in
     // state so a rebuild does not wipe them mid-action.

@@ -200,9 +200,10 @@ Page(
           this.syncBackgroundService(config)
           const ready = isConfigured(config) && hasToken(config)
           const view = this.state.view
+          const viewStation = view && view.stationId != null ? String(view.stationId) : ''
           if (view && (
             !ready ||
-            (view.stationId && config.stationId !== view.stationId) ||
+            (viewStation && config.stationId !== viewStation) ||
             (view.units && config.units !== view.units)
           )) {
             this.state.view = null
@@ -219,7 +220,9 @@ Page(
           if (data && data.pendingStations) this.collectPendingStations()
         })
         .catch(() => {
-          if (!this.state.config) this.state.config = normalizeConfig({})
+          // A slow or missing side service must not look like an empty setup.
+          // Keep the config unknown (and any cached reading on screen) until a
+          // real answer arrives; the reading or a later push carries the config.
           this.paintStatus()
         })
     },
@@ -255,23 +258,33 @@ Page(
         authorized = false
       }
       if (authorized) {
+        this.state.bgWanted = false
         this.startBackgroundService()
         return
       }
       try {
-        requestPermission({
+        const asked = requestPermission({
           permissions: [BG_PERMISSION],
           callback: (result) => {
             const ok = Array.isArray(result) ? result[0] === 2 : result === 2
             this.state.bgWanted = false
-            if (ok && this.state.config && this.state.config.backgroundAlerts) {
+            const stillOn = !!(this.state.config && this.state.config.backgroundAlerts)
+            if (ok && stillOn) {
               this.startBackgroundService()
-            } else if (!ok) {
+            } else if (!ok && stillOn) {
               this.state.bgDenied = true
               logger.log('background permission denied')
             }
           }
         })
+        if (asked === 1) {
+          this.state.bgWanted = false
+          this.state.bgDenied = true
+          logger.log('background permission unavailable')
+        } else if (asked === 2) {
+          this.state.bgWanted = false
+          this.startBackgroundService()
+        }
       } catch (e) {
         this.state.bgWanted = false
         logger.log('background permission unavailable: ' + e)
@@ -283,7 +296,7 @@ Page(
       if (!this.state.config || !this.state.config.backgroundAlerts) return
       this.state.bgStarting = true
       try {
-        startAppService({
+        const code = startAppService({
           file: BG_SERVICE_FILE,
           complete_func: (res) => {
             this.state.bgStarting = false
@@ -291,6 +304,12 @@ Page(
             if (!this.state.bgStarted) logger.log('background service did not start')
           }
         })
+        // 0 is success. Other codes (3 = no permission, 5 = not supported,
+        // and so on) mean the callback will not run, so free the start guard.
+        if (code !== 0 && code !== true && code !== undefined) {
+          this.state.bgStarting = false
+          logger.log('background service did not start: code ' + code)
+        }
       } catch (e) {
         this.state.bgStarting = false
         logger.log('background service unavailable: ' + e)
