@@ -74,6 +74,9 @@ const REQUEST_TIMEOUT_MS = 15000
 // A crown turn pages once it has travelled this far, so a slow turn does not
 // skip screens and a fast flick still moves one page at a time.
 const CROWN_STEP_DEGREES = 24
+// How often the page checks whether a background check just gave the BLE
+// receive callback back. The App Service takes the shared slot while it runs.
+const BLE_RESTORE_MS = 2000
 
 let vibrator = null
 
@@ -176,6 +179,7 @@ Page(
       wasPaused: false,
       ageTimer: null,
       refreshTimer: null,
+      bleRestoreTimer: null,
       requestTimer: null,
       stationsTimer: null
     },
@@ -187,6 +191,7 @@ Page(
       const cached = readCachedView()
       if (cached && cached.updatedAt) this.state.view = cached
       this.state.history = readHistory()
+      this.startBleRestoreWatch()
 
       // Start the reading now: the phone side reads its own config, so the
       // watch does not need to wait for GET_CONFIG before asking for weather.
@@ -225,6 +230,36 @@ Page(
           // real answer arrives; the reading or a later push carries the config.
           this.paintStatus()
         })
+    },
+
+    // The App Service and the page share one BLE receive slot. After a
+    // background check the page must register its callback again, or pushes
+    // from the phone (such as a setting turned off) never reach the page.
+    startBleRestoreWatch() {
+      if (this.state.bleRestoreTimer !== null) return
+      this.state.bleRestoreTimer = setInterval(() => this.restoreBleOnTick(), BLE_RESTORE_MS)
+      if (this.state.bleRestoreTimer && typeof this.state.bleRestoreTimer.unref === 'function') {
+        this.state.bleRestoreTimer.unref()
+      }
+    },
+
+    restoreBleReceive() {
+      try {
+        const app = typeof getApp === 'function' ? getApp() : null
+        const globalData = app && app._options && app._options.globalData
+        const restore = globalData && globalData.restoreBleReceive
+        if (typeof restore === 'function') restore()
+      } catch (e) {
+        logger.log('BLE receive restore failed: ' + e)
+      }
+    },
+
+    restoreBleOnTick() {
+      // App Service checks usually start on the minute. Skip that boundary so
+      // a restore does not replace the callback while the check starts.
+      const sec = new Date().getSeconds()
+      if (sec >= 57 || sec <= 3) return
+      this.restoreBleReceive()
     },
 
     // The App Service polls every 15 minutes only while the phone setting is
@@ -340,6 +375,7 @@ Page(
     },
 
     onResume() {
+      this.restoreBleReceive()
       // The first resume follows onInit, which already started the reading and
       // config requests. Leave that first load alone so its timeout stays armed.
       if (!this.state.wasPaused) {
@@ -362,12 +398,17 @@ Page(
 
     onPause() {
       this.state.wasPaused = true
-      // Nothing to refresh while the app is in the background.
+      // Keep bleRestoreTimer: a paused page still needs the phone's setting
+      // push to reach onCall. Refresh timers stop while in the background.
       this.stopTimers()
     },
 
     onDestroy() {
       this.stopTimers()
+      if (this.state.bleRestoreTimer) {
+        clearInterval(this.state.bleRestoreTimer)
+        this.state.bleRestoreTimer = null
+      }
       try {
         offGesture()
       } catch (e) {

@@ -3190,12 +3190,12 @@ async function loadAppService(initialStore, startNow) {
       const request = JSON.parse(hp.subarray(66, 66 + payloadLength).toString('utf8'))
       globalThis.__bgRequests.push(request)
       Promise.resolve(globalThis.__bgRespond ? globalThis.__bgRespond(request) : { ok: false, error: 'NETWORK' }).then((result) => {
-        const json = Buffer.from(JSON.stringify(result), 'utf8')
+        const json = Buffer.from(JSON.stringify({ jsonrpc: 'hmrpcv1', result }), 'utf8')
         const header = Buffer.alloc(66)
         header.writeUInt32LE(traceId, 0)
         header.writeUInt32LE(0, 4)
         header.writeUInt32LE(0, 8)
-        header.writeUInt32LE(1, 12)
+        header.writeUInt32LE(0, 12)
         header.writeUInt32LE(json.length, 16)
         header.writeUInt32LE(json.length, 20)
         header.writeUInt8(2, 24) // Response payload
@@ -3219,7 +3219,20 @@ async function loadAppService(initialStore, startNow) {
   }
   const setNow = (ms) => { globalThis.__bgNow = ms }
   const restore = () => { Date.now = realNow }
-  return { options: globalThis.__appService, waitFor, setNow, restore }
+  const deliverCall = (method, params) => {
+    const json = Buffer.from(JSON.stringify({ jsonrpc: 'hmrpcv1', method, params }), 'utf8')
+    const header = Buffer.alloc(66)
+    header.writeUInt32LE(51000, 0)
+    header.writeUInt32LE(0, 12)
+    header.writeUInt32LE(json.length, 16)
+    header.writeUInt32LE(json.length, 20)
+    header.writeUInt8(3, 24) // Notify payload
+    header.writeUInt8(1, 25) // Finished
+    header.writeUInt8(2, 54) // JSON content type
+    header.writeUInt8(2, 55) // JSON data type
+    deliver(frame({ flag: 1, version: 1, type: 4, port1: 20, port2: SIDE_PORT, appId: 1138029, payload: Buffer.concat([header, json]) }))
+  }
+  return { options: globalThis.__appService, waitFor, setNow, restore, deliverCall }
 }
 
 test('app service: wires the minute timer, BLE weather request, notification and stop on missing token', async () => {
@@ -3238,7 +3251,7 @@ test('app service: wires the minute timer, BLE weather request, notification and
     const dataFrames = globalThis.__bgFrames.filter((f) => f.type === 4)
     assert.equal(dataFrames.length, 1, 'the request travels in one device data frame')
     assert.equal(dataFrames[0].port2, 77, 'data goes to the side service port from the shake reply')
-    assert.deepEqual(globalThis.__bgRequests, [{ method: 'GET_WEATHER', params: { force: true } }], 'the real MessageBuilder sends GET_WEATHER')
+    assert.deepEqual(globalThis.__bgRequests, [{ jsonrpc: 'hmrpcv1', method: 'GET_WEATHER', params: { force: true } }], 'the real MessageBuilder sends the GET_WEATHER request envelope')
     assert.equal(globalThis.__bgDisconnects, 0)
     assert.equal(globalThis.__bgExits.length, 0)
 
@@ -3288,11 +3301,37 @@ test('app service: wires the minute timer, BLE weather request, notification and
     await h.waitFor(() => globalThis.__bgExits.length === 1)
     assert.equal(globalThis.__bgNotifications.length, 2, 'no notification after opt-out or a cleared token')
 
+    const closesBeforeDestroy = globalThis.__bgFrames.filter((f) => f.type === 2).length
+    assert.ok(closesBeforeDestroy >= 1, 'a finished request sends a close frame to the side service')
     h.options.onDestroy()
     assert.equal(globalThis.__bgDisconnects, 1, 'onDestroy closes the BLE connection')
     const closeFrames = globalThis.__bgFrames.filter((f) => f.type === 2)
-    assert.equal(closeFrames.length, 1, 'a close frame is sent to the side service')
-    assert.equal(closeFrames[0].port2, 77)
+    assert.equal(closeFrames.length, closesBeforeDestroy + 1, 'onDestroy sends one more close frame')
+    assert.equal(closeFrames[closeFrames.length - 1].port2, 77)
+  } finally {
+    h.restore()
+  }
+})
+
+test('app service: a CONFIG_CHANGED Off call stops the service when the page cannot hear it', async () => {
+  const NOW = 2500000000000
+  const dueState = { v: 3, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 0, alertedAt: 0, lastCheckAt: NOW - 16 * 60 * 1000 }
+  const h = await loadAppService({ tempestBgAlert: dueState }, NOW)
+  try {
+    globalThis.__bgRespond = () => ({ ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true }, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 1700000060 })
+    h.options.onInit()
+    await h.waitFor(() => globalThis.__bgRequests.length === 1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    h.deliverCall('CONFIG_CHANGED', { config: { backgroundAlerts: true } })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(globalThis.__bgExits.length, 0, 'an On call does not stop the service')
+
+    const closesBeforeOff = globalThis.__bgFrames.filter((f) => f.type === 2).length
+    h.deliverCall('CONFIG_CHANGED', { config: { backgroundAlerts: false } })
+    await h.waitFor(() => globalThis.__bgExits.length === 1)
+    assert.equal(globalThis.__bgDisconnects, 1, 'the Off call closes the BLE connection')
+    assert.equal(globalThis.__bgFrames.filter((f) => f.type === 2).length, closesBeforeOff + 1, 'the Off call sends a close frame')
   } finally {
     h.restore()
   }
@@ -3336,6 +3375,46 @@ test('app service: first opt-in waits one 15-minute interval before the first ch
     }
   } finally {
     h.restore()
+  }
+})
+
+test('app root: keeps the page BLE callback and restores it after the App Service takes it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-app-root-'))
+  const put = (rel, src) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, src)
+  }
+  const pkg = (name, src) => {
+    put('node_modules/' + name + '/package.json', JSON.stringify({ name: name, type: 'module', main: 'index.js' }))
+    put('node_modules/' + name + '/index.js', src)
+  }
+  put('package.json', JSON.stringify({ type: 'module' }))
+  pkg('@zos/utils', 'export const log = { getLogger: () => ({ log() {}, warn() {}, error() {}, debug() {} }) }')
+  pkg('@zos/ble', 'export function createConnect(callback) { globalThis.__fallbackConnect = callback }')
+  put('node_modules/@zeppos/zml/package.json', JSON.stringify({ name: '@zeppos/zml', type: 'module', exports: { './base-app': './base-app.js' } }))
+  put('node_modules/@zeppos/zml/base-app.js', 'export function BaseApp(options) { return options }')
+  put('app.js', fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'))
+
+  const connects = []
+  const pageCallback = () => 'page'
+  const serviceCallback = () => 'service'
+  const rawBle = { createConnect(callback) { connects.push(callback) } }
+  globalThis.__$$R$$__ = (name) => (name === '@zos/ble' ? rawBle : {})
+  globalThis.App = (options) => { globalThis.__rootApp = options }
+  try {
+    await import('file://' + path.join(dir, 'app.js').replace(/\\/g, '/'))
+    const options = globalThis.__rootApp
+    assert.equal(typeof options.globalData.restoreBleReceive, 'function', 'the page gets a BLE restore helper')
+    rawBle.createConnect(pageCallback)
+    rawBle.createConnect(serviceCallback)
+    assert.deepEqual(connects, [pageCallback, serviceCallback], 'both callers reach the real BLE module')
+    assert.equal(options.globalData.restoreBleReceive(), true)
+    assert.equal(connects[2], pageCallback, 'restore puts the page callback back, not the App Service callback')
+  } finally {
+    delete globalThis.__$$R$$__
+    delete globalThis.App
+    delete globalThis.__rootApp
   }
 })
 
@@ -3566,6 +3645,30 @@ test('watch page: background alerts need the permission and start or stop with t
     assert.equal(page.state.bgStarted, true)
   } finally {
     delete globalThis.__startCode
+    page.stopTimers()
+  }
+})
+
+test('watch page: takes the BLE receive callback back on resume and keeps one restore timer', async () => {
+  const page = await loadPage()
+  let restored = 0
+  globalThis.getApp = () => ({ _options: { globalData: { restoreBleReceive: () => { restored++; return true } } } })
+  try {
+    page.restoreBleReceive()
+    assert.equal(restored, 1, 'the restore helper calls the app callback restore')
+    page.startBleRestoreWatch()
+    const timer = page.state.bleRestoreTimer
+    assert.ok(timer, 'the page starts one restore timer')
+    page.startBleRestoreWatch()
+    assert.equal(page.state.bleRestoreTimer, timer, 'a second start keeps the same timer')
+    page.onPause()
+    assert.equal(page.state.bleRestoreTimer, timer, 'a paused page keeps the restore timer')
+    page.onResume()
+    assert.equal(restored, 2, 'resuming restores the callback at once')
+    page.onDestroy()
+    assert.equal(page.state.bleRestoreTimer, null, 'destroy clears the restore timer')
+  } finally {
+    delete globalThis.getApp
     page.stopTimers()
   }
 })

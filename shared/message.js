@@ -84,7 +84,8 @@ export const MessagePayloadOpCode = {
   Finished: 0x1
 }
 
-let traceId = 10000
+// Start above the page's trace ids so the app service never reuses a live id.
+let traceId = 50000
 export function genTraceId() {
   return traceId++
 }
@@ -112,7 +113,8 @@ class Session extends EventBus {
 
   addChunk(payload) {
     if (payload.opCode === MessagePayloadOpCode.Finished) {
-      this.count = payload.seqId
+      // The side service numbers chunks from 0.
+      this.count = payload.seqId + 1
       this.finishChunk = payload
     }
 
@@ -129,7 +131,7 @@ class Session extends EventBus {
   checkIfReceiveAllChunks() {
     if (this.count !== this.chunks.length) return
 
-    for (let i = 1; i <= this.count; i++) {
+    for (let i = 0; i < this.count; i++) {
       const chunk = this.chunks.find((c) => c.seqId === i)
 
       if (!chunk) {
@@ -475,7 +477,7 @@ export class MessageBuilder extends EventBus {
     const _buf = Buffer.alloc(hmDataSize)
     const traceId = requestId ? requestId : genTraceId()
     const spanId = genSpanId()
-    let seqId = 1
+    let seqId = 0
 
     const count = Math.ceil(userDataLength / hmDataSize)
 
