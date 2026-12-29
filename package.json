@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@zeppos/zeus-cli": "^1.10.3",
-    "@zeppos/zml": "^0.0.43",
+    "@zeppos/zml": "^0.0.50",
     "qrcode": "^1.5.4"
   }
 }
