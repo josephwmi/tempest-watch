@@ -3,6 +3,21 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.11.4
+
+- Later background lightning checks now take the Bluetooth reply handler back
+  from the watch app before they ask the phone for a reading. The first check
+  still works as before; later checks no longer miss their reply after the
+  watch app restores its own handler.
+
+## 2.11.3
+
+- Turning **Lightning alerts in the background** off on the phone now stops
+  the background service at once, even while the watch app is paused. The
+  service keeps one phone link open between its 15-minute checks instead of
+  closing it after each check, and closes it when the setting turns off or
+  the service stops.
+
 ## 2.11.2
 
 - Background lightning alerts now complete their weather check. The App
