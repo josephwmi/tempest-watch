@@ -3301,13 +3301,13 @@ test('app service: wires the minute timer, BLE weather request, notification and
     await h.waitFor(() => globalThis.__bgExits.length === 1)
     assert.equal(globalThis.__bgNotifications.length, 2, 'no notification after opt-out or a cleared token')
 
-    const closesBeforeDestroy = globalThis.__bgFrames.filter((f) => f.type === 2).length
-    assert.ok(closesBeforeDestroy >= 1, 'a finished request sends a close frame to the side service')
+    assert.equal(globalThis.__bgFrames.filter((f) => f.type === 1).length, 1, 'later checks reuse the open phone link')
+    assert.equal(globalThis.__bgFrames.filter((f) => f.type === 2).length, 0, 'a finished request keeps the phone link open for CONFIG_CHANGED')
     h.options.onDestroy()
     assert.equal(globalThis.__bgDisconnects, 1, 'onDestroy closes the BLE connection')
     const closeFrames = globalThis.__bgFrames.filter((f) => f.type === 2)
-    assert.equal(closeFrames.length, closesBeforeDestroy + 1, 'onDestroy sends one more close frame')
-    assert.equal(closeFrames[closeFrames.length - 1].port2, 77)
+    assert.equal(closeFrames.length, 1, 'onDestroy sends the close frame')
+    assert.equal(closeFrames[0].port2, 77)
   } finally {
     h.restore()
   }

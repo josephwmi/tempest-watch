@@ -19,7 +19,6 @@ const logger = Logger.getLogger('tempest-bg')
 
 let time = null
 let messaging = null
-let lastMessaging = null // closed builder that still owns the BLE receive callback
 let stateStore = null
 let initialised = false
 
@@ -67,36 +66,23 @@ function handleSideCall(builder, message) {
   }
 }
 
+// One builder and one phone link stay open for the life of the service. A
+// close frame after a check makes the phone service drop its peer socket, so
+// an Off setting can no longer reach this callback while the page is paused.
+// Later checks reuse the same link instead of connecting again.
 function messageBuilder() {
-  if (!messaging) {
-    messaging = new MessageBuilder({ appId: APP_ID, ble: ble })
-    lastMessaging = messaging
-    const current = messaging
-    current.on('call', (message) => handleSideCall(current, message))
-    current.connect()
-  }
+  if (messaging) return messaging
+  const current = new MessageBuilder({ appId: APP_ID, ble: ble })
+  current.on('call', (message) => handleSideCall(current, message))
+  current.connect()
+  messaging = current
   return messaging
 }
 
-// End this request but leave the BLE receive callback in place until the page
-// takes it back. If the page is paused, this callback still hears the phone's
-// setting change and can stop the service. The next request registers a fresh
-// builder and takes the callback again.
-function closeMessaging() {
+// Called when the setting turns Off and when the service is destroyed.
+function disposeMessaging() {
   const current = messaging
   messaging = null
-  if (!current) return
-  try {
-    current.sendClose()
-  } catch (e) {
-    // runtime may already have closed the channel
-  }
-}
-
-function disposeMessaging() {
-  const current = messaging || lastMessaging
-  messaging = null
-  lastMessaging = null
   if (!current) return
   try {
     current.disConnect()
@@ -112,7 +98,6 @@ function requestWeather() {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      closeMessaging()
       fn(value)
     }
     const timer = setTimeout(() => {
