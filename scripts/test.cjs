@@ -3128,7 +3128,7 @@ async function loadAppService(initialStore, startNow) {
   pkg('@zos/app-service', 'export function exit() { globalThis.__bgExits.push(1) }')
   pkg('@zos/i18n', 'export function getText(id) { return (globalThis.__bgText && globalThis.__bgText[id]) || id }')
   pkg('@zos/ble', [
-    'export function createConnect(fn) { globalThis.__bgConnect = fn }',
+    'export function createConnect(fn) { globalThis.__bgConnect = fn; globalThis.__bgConnects++ }',
     'export function send(buffer, length) { return globalThis.__bgBleSend(buffer, length) }',
     'export function disConnect() { globalThis.__bgDisconnects++ }'
   ].join('\n'))
@@ -3152,6 +3152,7 @@ async function loadAppService(initialStore, startNow) {
   globalThis.__bgTimes = 0
   globalThis.__bgMinute = null
   globalThis.__bgDisconnects = 0
+  globalThis.__bgConnects = 0
   globalThis.__bgConnect = null
   globalThis.__bgRespond = null
 
@@ -3308,6 +3309,32 @@ test('app service: wires the minute timer, BLE weather request, notification and
     const closeFrames = globalThis.__bgFrames.filter((f) => f.type === 2)
     assert.equal(closeFrames.length, 1, 'onDestroy sends the close frame')
     assert.equal(closeFrames[0].port2, 77)
+  } finally {
+    h.restore()
+  }
+})
+
+test('app service: a later check takes the BLE callback back after the page restores it', async () => {
+  const NOW = 2200000000000
+  const dueState = { v: 3, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 0, alertedAt: 0, lastCheckAt: NOW - 16 * 60 * 1000 }
+  const h = await loadAppService({ tempestBgAlert: dueState }, NOW)
+  try {
+    globalThis.__bgRespond = () => ({ ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true }, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 1700000060 })
+    h.options.onInit()
+    await h.waitFor(() => globalThis.__bgRequests.length === 1)
+    await h.waitFor(() => globalThis.__bgStore.get('tempestBgAlert').lastCheckAt === NOW)
+    assert.equal(globalThis.__bgConnects, 1, 'the first check connects once')
+
+    // The page's restore timer takes the shared BLE receive slot back.
+    const pageCallback = () => {}
+    globalThis.__bgConnect = pageCallback
+
+    h.setNow(NOW + 15 * 60 * 1000)
+    globalThis.__bgMinute()
+    await h.waitFor(() => globalThis.__bgRequests.length === 2)
+    await h.waitFor(() => globalThis.__bgStore.get('tempestBgAlert').lastCheckAt === NOW + 15 * 60 * 1000)
+    assert.equal(globalThis.__bgConnects, 2, 'the later check installs the service callback again')
+    assert.notEqual(globalThis.__bgConnect, pageCallback, 'the page callback no longer owns the BLE slot')
   } finally {
     h.restore()
   }

@@ -269,16 +269,22 @@ export class MessageBuilder extends EventBus {
     return getTimestamp(t)
   }
 
-  connect(cb) {
-    this.on('message', (message) => {
-      this.onMessage(message)
-    })
-
+  // Take the shared BLE receive slot for this builder. The slot holds one
+  // callback, so the page and the App Service can replace each other.
+  bindReceive() {
     this.ble &&
       this.ble.createConnect((index, data, size) => {
         DEBUG && logger.warn('[RAW] [R] receive index=>%d size=>%d bin=>%s', index, size, bin2hex(data))
         this.onFragmentData(data)
       })
+  }
+
+  connect(cb) {
+    this.on('message', (message) => {
+      this.onMessage(message)
+    })
+
+    this.bindReceive()
 
     this.sendShake()
     cb && cb(this)

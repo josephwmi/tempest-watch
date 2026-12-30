@@ -69,9 +69,13 @@ function handleSideCall(builder, message) {
 // One builder and one phone link stay open for the life of the service. A
 // close frame after a check makes the phone service drop its peer socket, so
 // an Off setting can no longer reach this callback while the page is paused.
-// Later checks reuse the same link instead of connecting again.
+// Later checks reuse the same link and take the shared BLE receive slot back
+// from the page's restore timer before they send their request.
 function messageBuilder() {
-  if (messaging) return messaging
+  if (messaging) {
+    messaging.bindReceive()
+    return messaging
+  }
   const current = new MessageBuilder({ appId: APP_ID, ble: ble })
   current.on('call', (message) => handleSideCall(current, message))
   current.connect()
