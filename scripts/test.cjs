@@ -763,12 +763,12 @@ async function loadPage() {
   pkg('@zos/app', 'index.js')
   put('node_modules/@zos/app/index.js', [
     'export function queryPermission() { return [globalThis.__permission.query] }',
-    'export function requestPermission(o) { const r = globalThis.__permission.request; if (o && o.callback) o.callback([r]); return r }'
+    'export function requestPermission(o) { const r = globalThis.__permission.request; if (!globalThis.__permission.silent && o && o.callback) o.callback([r]); return r }'
   ].join('\n'))
 
   pkg('@zos/app-service', 'index.js')
   put('node_modules/@zos/app-service/index.js', [
-    'export function start(o) { globalThis.__appServices.push({ op: "start", file: o.file }); if (o.complete_func) o.complete_func({ file: o.file, result: true }); return true }',
+    'export function start(o) { globalThis.__appServices.push({ op: "start", file: o.file }); if (globalThis.__startCode !== undefined) return globalThis.__startCode; if (o.complete_func) o.complete_func({ file: o.file, result: true }); return true }',
     'export function stop(o) { globalThis.__appServices.push({ op: "stop", file: o.file }); if (o.complete_func) o.complete_func({ file: o.file, result: true }); return true }'
   ].join('\n'))
 
@@ -913,6 +913,62 @@ test('watch page: launch asks for weather and config together, and paints the ca
     assert.equal(calls[0], 'GET_WEATHER', 'the reading starts without waiting for config')
     assert.equal(calls[1], 'GET_CONFIG')
     assert.equal(page.state.view.stationName, 'Backyard', 'the cached screen is ready at once')
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a cached screen keeps a numeric station id when config loads', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const cached = Object.assign(pageView(fmt), { stationName: 'Backyard', stationId: 12345 })
+  globalThis.__pageStore.set('tempestCachedView', cached)
+  page.build()
+  const w = page.state.widgets
+  page.request = (req) => {
+    if (req.method === 'GET_CONFIG') return Promise.resolve({ config: PAGE_CFG, pendingTest: false, pendingStations: false })
+    return new Promise(() => {})
+  }
+  try {
+    page.onInit()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(String(page.state.config.stationId), '12345')
+    assert.equal(page.state.view && page.state.view.stationName, 'Backyard', 'the cached screen is not dropped by the type of the id')
+    assert.equal(w.status.props['P:VISIBLE'], false, 'the cached reading stays on screen')
+    assert.equal(w.temp.props['P:VISIBLE'], true)
+  } finally {
+    page.stopTimers()
+  }
+})
+
+test('watch page: a failed config request does not claim the station is missing', async () => {
+  const page = await loadPage()
+  const fmt = await loadEsm('utils/format.js')
+  const cached = Object.assign(pageView(fmt), { stationName: 'Backyard' })
+  globalThis.__pageStore.set('tempestCachedView', cached)
+  page.build()
+  const w = page.state.widgets
+  let resolveWeather
+  page.request = (req) => {
+    if (req.method === 'GET_CONFIG') return Promise.reject(new Error('side service not ready'))
+    if (req.method === 'GET_WEATHER') return new Promise((resolve) => { resolveWeather = resolve })
+    return new Promise(() => {})
+  }
+  try {
+    page.onInit()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(page.state.config, null, 'no empty config is invented')
+    assert.equal(w.status.props['P:VISIBLE'], false, 'the cached reading stays on screen')
+    assert.equal(w.temp.props['P:VISIBLE'], true, 'the cached reading stays on screen')
+    assert.notEqual(w.status.props['P:TEXT'], EN.noStationHelp, 'the station is not called missing')
+
+    // The reading reply carries the config, so the page recovers by itself.
+    resolveWeather(Object.assign({ ok: true, config: PAGE_CFG }, pageView(fmt)))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.equal(page.state.config.stationId, '12345')
+    assert.equal(page.state.error, null)
+    assert.equal(w.temp.props['P:VISIBLE'], true)
+    assert.equal(w.title.props['P:TEXT'], 'Backyard')
   } finally {
     page.stopTimers()
   }
@@ -3012,6 +3068,354 @@ test('background lightning: new-storm rule, 15-minute due check and one notifica
   assert.equal(r.disabled, true)
   assert.equal(exits, 1)
   assert.equal(notifications.length, 2, 'a disabled check never notifies')
+
+  // A cleared token or station arrives as ok:false but must also stop the service.
+  r = await bg.runBackgroundCheck(makeDeps(now + 5 * bg.BG_CHECK_MS, () => Promise.resolve({
+    ok: false, error: 'NO_TOKEN', config: { stationId: '12345', token: '', backgroundAlerts: true }
+  })))
+  assert.equal(r.disabled, true)
+  assert.equal(exits, 2)
+  assert.equal(notifications.length, 2)
+  r = await bg.runBackgroundCheck(makeDeps(now + 6 * bg.BG_CHECK_MS, () => Promise.resolve({
+    ok: false, error: 'NO_STATION', config: { stationId: '', token: 'abc', backgroundAlerts: true }
+  })))
+  assert.equal(r.disabled, true)
+  assert.equal(exits, 3)
+})
+
+// --- device App Service wiring with stubbed Zepp modules --------------------
+
+// Loads the real app-service/index.js and the real shared/message.js. The
+// @zos/* modules are minimal fakes: Time records its minute callback, storage
+// is a Map, notify/exit are recorded, and BLE answers the shake handshake and
+// decodes the data frame so each request can get a JSON response back.
+async function loadAppService(initialStore, startNow) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-app-service-'))
+  const put = (rel, src) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, src)
+  }
+  const pkg = (name, src) => {
+    put('node_modules/' + name + '/package.json', JSON.stringify({ name: name, type: 'module', main: 'index.js' }))
+    put('node_modules/' + name + '/index.js', src)
+  }
+  put('package.json', JSON.stringify({ type: 'module' }))
+  pkg('@zos/utils', [
+    'export class EventBus {',
+    '  constructor() { this.listeners = {} }',
+    '  on(name, fn) { (this.listeners[name] || (this.listeners[name] = [])).push(fn) }',
+    '  off(name, fn) { const a = this.listeners[name] || []; this.listeners[name] = a.filter((f) => f !== fn) }',
+    '  emit(name, ...args) { (this.listeners[name] || []).slice().forEach((fn) => fn(...args)) }',
+    '}',
+    'export const log = { getLogger: () => ({ log() {}, warn() {}, error() {}, debug() {} }) }'
+  ].join('\n'))
+  pkg('@zos/storage', [
+    'export class LocalStorage {',
+    '  getItem(key, fallback) { return globalThis.__bgStore.has(key) ? globalThis.__bgStore.get(key) : (fallback === undefined ? null : fallback) }',
+    '  setItem(key, value) { globalThis.__bgStore.set(key, value) }',
+    '  removeItem(key) { globalThis.__bgStore.delete(key) }',
+    '  clear() { globalThis.__bgStore.clear() }',
+    '}'
+  ].join('\n'))
+  pkg('@zos/sensor', [
+    'export class Time {',
+    '  constructor() { globalThis.__bgTimes++ }',
+    '  onPerMinute(fn) { globalThis.__bgMinute = fn }',
+    '}'
+  ].join('\n'))
+  pkg('@zos/notification', 'export function notify(options) { globalThis.__bgNotifications.push(options) }')
+  pkg('@zos/app-service', 'export function exit() { globalThis.__bgExits.push(1) }')
+  pkg('@zos/i18n', 'export function getText(id) { return (globalThis.__bgText && globalThis.__bgText[id]) || id }')
+  pkg('@zos/ble', [
+    'export function createConnect(fn) { globalThis.__bgConnect = fn }',
+    'export function send(buffer, length) { return globalThis.__bgBleSend(buffer, length) }',
+    'export function disConnect() { globalThis.__bgDisconnects++ }'
+  ].join('\n'))
+  for (const sub of ['utils', 'shared', 'app-service']) {
+    for (const f of fs.readdirSync(path.join(ROOT, sub))) {
+      if (!f.endsWith('.js')) continue
+      const src = fs.readFileSync(path.join(ROOT, sub, f), 'utf8')
+      put(path.join(sub, f), src.replace(/from '(\.\.?\/[^']+)'/g, (m, p) => (/[.]js$/.test(p) ? m : "from '" + p + ".js'")))
+    }
+  }
+
+  const realNow = Date.now
+  globalThis.__bgNow = startNow
+  Date.now = () => globalThis.__bgNow
+  globalThis.__bgStore = new Map(Object.entries(initialStore || {}))
+  globalThis.__bgText = { lightningAlert: 'Lightning nearby', lastHour: 'in the last hour', tempest: 'Tempest' }
+  globalThis.__bgFrames = []
+  globalThis.__bgRequests = []
+  globalThis.__bgNotifications = []
+  globalThis.__bgExits = []
+  globalThis.__bgTimes = 0
+  globalThis.__bgMinute = null
+  globalThis.__bgDisconnects = 0
+  globalThis.__bgConnect = null
+  globalThis.__bgRespond = null
+
+  const SIDE_PORT = 77
+  const frame = (h) => {
+    const buf = Buffer.alloc(16 + h.payload.length)
+    buf.writeUInt8(h.flag, 0)
+    buf.writeUInt8(h.version, 1)
+    buf.writeUInt16LE(h.type, 2)
+    buf.writeUInt16LE(h.port1, 4)
+    buf.writeUInt16LE(h.port2, 6)
+    buf.writeUInt32LE(h.appId, 8)
+    buf.writeUInt32LE(h.extra || 0, 12)
+    h.payload.copy(buf, 16)
+    return buf
+  }
+  const deliver = (buf) => {
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+    queueMicrotask(() => { if (globalThis.__bgConnect) globalThis.__bgConnect(0, ab, ab.byteLength) })
+  }
+  globalThis.__bgBleSend = (arrayBuffer, length) => {
+    const buf = Buffer.from(arrayBuffer, 0, length)
+    const appId = buf.readUInt32LE(8)
+    const type = buf.readUInt16LE(2)
+    globalThis.__bgFrames.push({ type, port1: buf.readUInt16LE(4), port2: buf.readUInt16LE(6), bytes: buf.length })
+    if (type === 1) {
+      // Shake: answer as the phone side with the side service port.
+      deliver(frame({ flag: 1, version: 1, type: 1, port1: 20, port2: SIDE_PORT, appId, payload: Buffer.from([0]) }))
+    } else if (type === 4) {
+      const hp = buf.subarray(16)
+      const payloadType = hp.readUInt8(24)
+      const opCode = hp.readUInt8(25)
+      if (payloadType !== 1 || opCode !== 1) return true
+      const traceId = hp.readUInt32LE(0)
+      const payloadLength = hp.readUInt32LE(20)
+      const request = JSON.parse(hp.subarray(66, 66 + payloadLength).toString('utf8'))
+      globalThis.__bgRequests.push(request)
+      Promise.resolve(globalThis.__bgRespond ? globalThis.__bgRespond(request) : { ok: false, error: 'NETWORK' }).then((result) => {
+        const json = Buffer.from(JSON.stringify({ jsonrpc: 'hmrpcv1', result }), 'utf8')
+        const header = Buffer.alloc(66)
+        header.writeUInt32LE(traceId, 0)
+        header.writeUInt32LE(0, 4)
+        header.writeUInt32LE(0, 8)
+        header.writeUInt32LE(0, 12)
+        header.writeUInt32LE(json.length, 16)
+        header.writeUInt32LE(json.length, 20)
+        header.writeUInt8(2, 24) // Response payload
+        header.writeUInt8(1, 25) // Finished
+        header.writeUInt8(2, 54) // JSON content type
+        header.writeUInt8(2, 55) // JSON data type
+        deliver(frame({ flag: 1, version: 1, type: 4, port1: 20, port2: SIDE_PORT, appId, payload: Buffer.concat([header, json]) }))
+      })
+    }
+    return true
+  }
+  globalThis.AppService = (options) => { globalThis.__appService = options }
+  await import('file://' + path.join(dir, 'app-service', 'index.js').replace(/\\/g, '/'))
+
+  const waitFor = async (check, ms = 1000) => {
+    const end = realNow() + ms
+    while (!check()) {
+      if (realNow() > end) throw new Error('timed out waiting for app service')
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+  }
+  const setNow = (ms) => { globalThis.__bgNow = ms }
+  const restore = () => { Date.now = realNow }
+  const deliverCall = (method, params) => {
+    const json = Buffer.from(JSON.stringify({ jsonrpc: 'hmrpcv1', method, params }), 'utf8')
+    const header = Buffer.alloc(66)
+    header.writeUInt32LE(51000, 0)
+    header.writeUInt32LE(0, 12)
+    header.writeUInt32LE(json.length, 16)
+    header.writeUInt32LE(json.length, 20)
+    header.writeUInt8(3, 24) // Notify payload
+    header.writeUInt8(1, 25) // Finished
+    header.writeUInt8(2, 54) // JSON content type
+    header.writeUInt8(2, 55) // JSON data type
+    deliver(frame({ flag: 1, version: 1, type: 4, port1: 20, port2: SIDE_PORT, appId: 1138029, payload: Buffer.concat([header, json]) }))
+  }
+  return { options: globalThis.__appService, waitFor, setNow, restore, deliverCall }
+}
+
+test('app service: wires the minute timer, BLE weather request, notification and stop on missing token', async () => {
+  const NOW = 2000000000000
+  const dueState = { v: 3, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 0, alertedAt: 0, lastCheckAt: NOW - 16 * 60 * 1000 }
+  const h = await loadAppService({ tempestBgAlert: dueState }, NOW)
+  try {
+    const storm = { ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true, units: 'imperial' }, stationId: '12345', strikesLastHour: 3, lastStrikeEpoch: 1700000060, lastStrikeDistance: 8, lastStrikeUnit: 'mi', updatedAt: 1700000060 }
+    globalThis.__bgRespond = () => storm
+    h.options.onInit()
+    await h.waitFor(() => globalThis.__bgNotifications.length === 1)
+
+    assert.equal(globalThis.__bgTimes, 1, 'Time is created once')
+    assert.equal(typeof globalThis.__bgMinute, 'function', 'the minute callback is registered')
+    assert.equal(globalThis.__bgFrames[0].type, 1, 'connect sends the shake first')
+    const dataFrames = globalThis.__bgFrames.filter((f) => f.type === 4)
+    assert.equal(dataFrames.length, 1, 'the request travels in one device data frame')
+    assert.equal(dataFrames[0].port2, 77, 'data goes to the side service port from the shake reply')
+    assert.deepEqual(globalThis.__bgRequests, [{ jsonrpc: 'hmrpcv1', method: 'GET_WEATHER', params: { force: true } }], 'the real MessageBuilder sends the GET_WEATHER request envelope')
+    assert.equal(globalThis.__bgDisconnects, 0)
+    assert.equal(globalThis.__bgExits.length, 0)
+
+    assert.equal(globalThis.__bgNotifications.length, 1)
+    assert.deepEqual(globalThis.__bgNotifications[0], {
+      title: 'Tempest',
+      content: 'Lightning nearby \u00b7 3 in the last hour \u00b7 8 mi',
+      actions: [],
+      vibrate: 5
+    })
+    let state = globalThis.__bgStore.get('tempestBgAlert')
+    assert.equal(state.strikesLastHour, 3)
+    assert.equal(state.lastCheckAt, NOW)
+    assert.equal(state.alertedAt, Math.floor(NOW / 1000))
+
+    // A second onInit on the same service instance does nothing.
+    h.options.onInit()
+    assert.equal(globalThis.__bgTimes, 1)
+    assert.equal(globalThis.__bgRequests.length, 1)
+
+    // Before 15 minutes the minute tick makes no request.
+    h.setNow(NOW + 60 * 1000)
+    globalThis.__bgMinute()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(globalThis.__bgRequests.length, 1, 'not due after one minute')
+
+    // At 15 minutes the same storm is checked again and stays quiet.
+    h.setNow(NOW + 15 * 60 * 1000)
+    globalThis.__bgMinute()
+    await h.waitFor(() => globalThis.__bgRequests.length === 2)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(globalThis.__bgNotifications.length, 1, 'the same storm does not notify twice')
+    state = globalThis.__bgStore.get('tempestBgAlert')
+    assert.equal(state.lastCheckAt, NOW + 15 * 60 * 1000)
+
+    // A stronger storm notifies once more; a no-lightning reading clears nothing.
+    globalThis.__bgRespond = () => Object.assign({}, storm, { strikesLastHour: 5, lastStrikeEpoch: 1700000100, updatedAt: 1700000100 })
+    h.setNow(NOW + 30 * 60 * 1000)
+    globalThis.__bgMinute()
+    await h.waitFor(() => globalThis.__bgNotifications.length === 2)
+    assert.equal(globalThis.__bgNotifications[1].content, 'Lightning nearby \u00b7 5 in the last hour \u00b7 8 mi')
+
+    // Clearing the token stops the service even though the reply is ok:false.
+    globalThis.__bgRespond = () => ({ ok: false, error: 'NO_TOKEN', config: { stationId: '12345', token: '', backgroundAlerts: true } })
+    h.setNow(NOW + 45 * 60 * 1000)
+    globalThis.__bgMinute()
+    await h.waitFor(() => globalThis.__bgExits.length === 1)
+    assert.equal(globalThis.__bgNotifications.length, 2, 'no notification after opt-out or a cleared token')
+
+    const closesBeforeDestroy = globalThis.__bgFrames.filter((f) => f.type === 2).length
+    assert.ok(closesBeforeDestroy >= 1, 'a finished request sends a close frame to the side service')
+    h.options.onDestroy()
+    assert.equal(globalThis.__bgDisconnects, 1, 'onDestroy closes the BLE connection')
+    const closeFrames = globalThis.__bgFrames.filter((f) => f.type === 2)
+    assert.equal(closeFrames.length, closesBeforeDestroy + 1, 'onDestroy sends one more close frame')
+    assert.equal(closeFrames[closeFrames.length - 1].port2, 77)
+  } finally {
+    h.restore()
+  }
+})
+
+test('app service: a CONFIG_CHANGED Off call stops the service when the page cannot hear it', async () => {
+  const NOW = 2500000000000
+  const dueState = { v: 3, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 0, alertedAt: 0, lastCheckAt: NOW - 16 * 60 * 1000 }
+  const h = await loadAppService({ tempestBgAlert: dueState }, NOW)
+  try {
+    globalThis.__bgRespond = () => ({ ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true }, stationId: '12345', strikesLastHour: 0, lastStrikeEpoch: 0, updatedAt: 1700000060 })
+    h.options.onInit()
+    await h.waitFor(() => globalThis.__bgRequests.length === 1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    h.deliverCall('CONFIG_CHANGED', { config: { backgroundAlerts: true } })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(globalThis.__bgExits.length, 0, 'an On call does not stop the service')
+
+    const closesBeforeOff = globalThis.__bgFrames.filter((f) => f.type === 2).length
+    h.deliverCall('CONFIG_CHANGED', { config: { backgroundAlerts: false } })
+    await h.waitFor(() => globalThis.__bgExits.length === 1)
+    assert.equal(globalThis.__bgDisconnects, 1, 'the Off call closes the BLE connection')
+    assert.equal(globalThis.__bgFrames.filter((f) => f.type === 2).length, closesBeforeOff + 1, 'the Off call sends a close frame')
+  } finally {
+    h.restore()
+  }
+})
+
+test('app service: first opt-in waits one 15-minute interval before the first check', async () => {
+  const NOW = 3000000000000
+  const h = await loadAppService({}, NOW)
+  try {
+    globalThis.__bgRespond = () => ({ ok: true, config: { stationId: '12345', token: 'abc', backgroundAlerts: true }, stationId: '12345', strikesLastHour: 2, lastStrikeEpoch: 1700000060, lastStrikeDistance: 12, lastStrikeUnit: 'mi', updatedAt: 1700000060 })
+    h.options.onInit()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    assert.equal(globalThis.__bgRequests.length, 0, 'the first opt-in does not request at once')
+    let state = globalThis.__bgStore.get('tempestBgAlert')
+    assert.equal(state.lastCheckAt, NOW, 'the interval starts now')
+    assert.equal(globalThis.__bgNotifications.length, 0)
+
+    h.setNow(NOW + 15 * 60 * 1000 - 1)
+    globalThis.__bgMinute()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(globalThis.__bgRequests.length, 0, 'one millisecond early is not due')
+
+    h.setNow(NOW + 15 * 60 * 1000)
+    globalThis.__bgMinute()
+    await h.waitFor(() => globalThis.__bgNotifications.length === 1)
+    assert.equal(globalThis.__bgRequests.length, 1)
+    assert.equal(globalThis.__bgNotifications[0].content, 'Lightning nearby \u00b7 2 in the last hour \u00b7 12 mi')
+    state = globalThis.__bgStore.get('tempestBgAlert')
+    assert.equal(state.lastCheckAt, NOW + 15 * 60 * 1000)
+
+    // Never connected: onDestroy is safe and does not disconnect.
+    const h2 = await loadAppService({}, NOW)
+    try {
+      h2.options.onInit()
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      h2.options.onDestroy()
+      assert.equal(globalThis.__bgDisconnects, 0)
+      assert.equal(globalThis.__bgFrames.length, 0)
+    } finally {
+      h2.restore()
+    }
+  } finally {
+    h.restore()
+  }
+})
+
+test('app root: keeps the page BLE callback and restores it after the App Service takes it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tempest-app-root-'))
+  const put = (rel, src) => {
+    const file = path.join(dir, rel)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, src)
+  }
+  const pkg = (name, src) => {
+    put('node_modules/' + name + '/package.json', JSON.stringify({ name: name, type: 'module', main: 'index.js' }))
+    put('node_modules/' + name + '/index.js', src)
+  }
+  put('package.json', JSON.stringify({ type: 'module' }))
+  pkg('@zos/utils', 'export const log = { getLogger: () => ({ log() {}, warn() {}, error() {}, debug() {} }) }')
+  pkg('@zos/ble', 'export function createConnect(callback) { globalThis.__fallbackConnect = callback }')
+  put('node_modules/@zeppos/zml/package.json', JSON.stringify({ name: '@zeppos/zml', type: 'module', exports: { './base-app': './base-app.js' } }))
+  put('node_modules/@zeppos/zml/base-app.js', 'export function BaseApp(options) { return options }')
+  put('app.js', fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8'))
+
+  const connects = []
+  const pageCallback = () => 'page'
+  const serviceCallback = () => 'service'
+  const rawBle = { createConnect(callback) { connects.push(callback) } }
+  globalThis.__$$R$$__ = (name) => (name === '@zos/ble' ? rawBle : {})
+  globalThis.App = (options) => { globalThis.__rootApp = options }
+  try {
+    await import('file://' + path.join(dir, 'app.js').replace(/\\/g, '/'))
+    const options = globalThis.__rootApp
+    assert.equal(typeof options.globalData.restoreBleReceive, 'function', 'the page gets a BLE restore helper')
+    rawBle.createConnect(pageCallback)
+    rawBle.createConnect(serviceCallback)
+    assert.deepEqual(connects, [pageCallback, serviceCallback], 'both callers reach the real BLE module')
+    assert.equal(options.globalData.restoreBleReceive(), true)
+    assert.equal(connects[2], pageCallback, 'restore puts the page callback back, not the App Service callback')
+  } finally {
+    delete globalThis.__$$R$$__
+    delete globalThis.App
+    delete globalThis.__rootApp
+  }
 })
 
 test('watch page: auto refresh uses the chosen 1, 5, 15 or 30 minute timer', async () => {
@@ -3204,6 +3608,17 @@ test('watch page: background alerts need the permission and start or stop with t
     page.syncBackgroundService(off)
     assert.equal(page.state.bgDenied, false)
 
+    // requestPermission can say "cannot ask" with no callback; that denial is
+    // remembered and no service starts.
+    globalThis.__appServices.length = 0
+    globalThis.__permission = { query: 0, request: 1, silent: true }
+    page.state.config = on
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 0)
+    assert.equal(page.state.bgWanted, false)
+    assert.equal(page.state.bgDenied, true)
+    page.syncBackgroundService(off)
+
     // Asking the user once: granted permission through requestPermission starts it.
     globalThis.__appServices.length = 0
     globalThis.__permission = { query: 0, request: 2 }
@@ -3211,7 +3626,49 @@ test('watch page: background alerts need the permission and start or stop with t
     page.syncBackgroundService(on)
     assert.equal(globalThis.__appServices.length, 1)
     assert.equal(globalThis.__appServices[0].op, 'start')
+
+    // A synchronous error code (3 = no permission) frees the start guard so a
+    // later try can start the service instead of staying stuck in "starting".
+    globalThis.__appServices.length = 0
+    globalThis.__startCode = 3
+    globalThis.__permission = { query: 2, request: 2 }
+    page.state.bgStarted = false
+    page.state.bgStarting = false
+    page.syncBackgroundService(on)
+    assert.equal(page.state.bgStarting, false, 'the start guard is released')
+    assert.equal(page.state.bgStarted, false, 'the service is not marked running')
+    assert.equal(globalThis.__appServices.length, 1, 'the failed call was attempted')
+    globalThis.__appServices.length = 0
+    delete globalThis.__startCode
+    page.syncBackgroundService(on)
+    assert.equal(globalThis.__appServices.length, 1, 'a later sync tries again')
+    assert.equal(page.state.bgStarted, true)
   } finally {
+    delete globalThis.__startCode
+    page.stopTimers()
+  }
+})
+
+test('watch page: takes the BLE receive callback back on resume and keeps one restore timer', async () => {
+  const page = await loadPage()
+  let restored = 0
+  globalThis.getApp = () => ({ _options: { globalData: { restoreBleReceive: () => { restored++; return true } } } })
+  try {
+    page.restoreBleReceive()
+    assert.equal(restored, 1, 'the restore helper calls the app callback restore')
+    page.startBleRestoreWatch()
+    const timer = page.state.bleRestoreTimer
+    assert.ok(timer, 'the page starts one restore timer')
+    page.startBleRestoreWatch()
+    assert.equal(page.state.bleRestoreTimer, timer, 'a second start keeps the same timer')
+    page.onPause()
+    assert.equal(page.state.bleRestoreTimer, timer, 'a paused page keeps the restore timer')
+    page.onResume()
+    assert.equal(restored, 2, 'resuming restores the callback at once')
+    page.onDestroy()
+    assert.equal(page.state.bleRestoreTimer, null, 'destroy clears the restore timer')
+  } finally {
+    delete globalThis.getApp
     page.stopTimers()
   }
 })
@@ -3280,39 +3737,58 @@ test('settings page: saved token stays masked, auto refresh and card line option
     assert.ok(JSON.stringify(tree).indexOf('secret-token') === -1, 'the saved token is not in the render tree at all')
     assert.ok(all(tree, 'Text').some((n) => n.children.indexOf('S:tokenHidden') !== -1))
 
+    // Every Select carries a scalar settings key: the settings runtime ignores
+    // a plain value prop, and build() fills the scalar copies for old configs.
+    assert.equal(mem.get('tempestSettingStation'), '12345')
+    assert.equal(mem.get('tempestSettingUnits'), 'metric')
+    assert.equal(mem.get('tempestSettingRefresh'), '15')
+    assert.equal(mem.get('tempestSettingCardLine'), 'rain')
+    assert.equal(mem.get('tempestSettingBackgroundAlerts'), 'on')
+    const unitsSel = byLabel(tree, 'Select', 'S:units')
+    assert.equal(unitsSel.props.settingsKey, 'tempestSettingUnits')
+    assert.equal(unitsSel.props.value, 'metric')
     const auto = byLabel(tree, 'Select', 'S:autoRefresh')
     assert.deepEqual(auto.props.options.map((o) => o.value), ['off', '1', '5', '15', '30'])
     assert.equal(auto.props.value, '15')
+    assert.equal(auto.props.settingsKey, 'tempestSettingRefresh')
     auto.props.onChange('30')
     assert.equal(page.state.cfg.autoRefresh, true)
     assert.equal(page.state.cfg.refreshMinutes, 30)
     assert.equal(JSON.parse(mem.get('tempestConfig')).refreshMinutes, 30)
+    assert.equal(mem.get('tempestSettingRefresh'), '30', 'the Select mirror follows the choice')
     tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
     assert.equal(byLabel(tree, 'Select', 'S:autoRefresh').props.value, '30')
+    assert.equal(byLabel(tree, 'Select', 'S:autoRefresh').props.settingsKey, 'tempestSettingRefresh')
     byLabel(tree, 'Select', 'S:autoRefresh').props.onChange('off')
     assert.equal(page.state.cfg.autoRefresh, false)
     assert.equal(JSON.parse(mem.get('tempestConfig')).autoRefresh, false)
+    assert.equal(mem.get('tempestSettingRefresh'), 'off')
 
     tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
     const autoAgain = byLabel(tree, 'Select', 'S:autoRefresh')
     autoAgain.props.onChange('15')
     assert.equal(page.state.cfg.autoRefresh, true)
     assert.equal(page.state.cfg.refreshMinutes, 15)
+    assert.equal(mem.get('tempestSettingRefresh'), '15')
     tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
 
     const cardLine = byLabel(tree, 'Select', 'S:cardLine')
     assert.deepEqual(cardLine.props.options.map((o) => o.value), ['feels', 'rain', 'wind', 'trend'])
     assert.equal(cardLine.props.value, 'rain')
+    assert.equal(cardLine.props.settingsKey, 'tempestSettingCardLine')
     cardLine.props.onChange('trend')
     assert.equal(page.state.cfg.cardLine, 'trend')
     assert.equal(JSON.parse(mem.get('tempestConfig')).cardLine, 'trend')
+    assert.equal(mem.get('tempestSettingCardLine'), 'trend')
 
     tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
     const bg = byLabel(tree, 'Select', 'S:backgroundAlerts')
     assert.deepEqual(bg.props.options.map((o) => o.value), ['off', 'on'])
     assert.equal(bg.props.value, 'on')
+    assert.equal(bg.props.settingsKey, 'tempestSettingBackgroundAlerts')
     bg.props.onChange('off')
     assert.equal(page.state.cfg.backgroundAlerts, false)
+    assert.equal(mem.get('tempestSettingBackgroundAlerts'), 'off')
 
     tree = page.build({ settingsStorage: storage, rerender: () => { rerenders++ } })
     const clearToken = all(tree, 'Button').find((n) => n.props.label === 'S:clearToken')
@@ -3338,6 +3814,7 @@ test('settings page: saved token stays masked, auto refresh and card line option
     const confirm = all(tree, 'Button').find((n) => n.props.label === 'S:confirmClear')
     assert.ok(confirm)
     confirm.props.onClick()
+    assert.equal(mem.get('tempestSettingStation'), '', 'the station picker mirror follows Clear saved data')
     const cfg = JSON.parse(mem.get('tempestConfig'))
     assert.equal(cfg.stationId, '')
     assert.equal(cfg.token, '')
@@ -3347,6 +3824,10 @@ test('settings page: saved token stays masked, auto refresh and card line option
     assert.equal(cfg.backgroundAlerts, false)
     assert.equal(page.state.confirmClear, false)
     assert.equal(page.state.notice, 'S:clearedData')
+    assert.equal(mem.get('tempestSettingUnits'), 'imperial')
+    assert.equal(mem.get('tempestSettingRefresh'), '5')
+    assert.equal(mem.get('tempestSettingCardLine'), 'feels')
+    assert.equal(mem.get('tempestSettingBackgroundAlerts'), 'off')
     for (const key of ['tempestCache', 'tempestForecastCache', 'tempestPendingTest', 'tempestPendingResult', 'tempestStationsRequest', 'tempestStationsResult']) {
       assert.equal(mem.has(key), false, key + ' is removed')
     }

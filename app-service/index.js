@@ -19,6 +19,7 @@ const logger = Logger.getLogger('tempest-bg')
 
 let time = null
 let messaging = null
+let lastMessaging = null // closed builder that still owns the BLE receive callback
 let stateStore = null
 let initialised = false
 
@@ -32,6 +33,7 @@ function readState() {
     const value = storage().getItem(BG_ALERT_KEY, null)
     return value && typeof value === 'object' ? value : null
   } catch (e) {
+    logger.log('alert state read failed: ' + e)
     return null
   }
 }
@@ -40,16 +42,67 @@ function writeState(next) {
   try {
     storage().setItem(BG_ALERT_KEY, next)
   } catch (e) {
-    // best effort
+    logger.log('alert state write failed: ' + e)
+  }
+}
+
+function handleSideCall(builder, message) {
+  const payload = message && message.payload
+  if (!payload) return
+  let parsed = null
+  try {
+    parsed = builder.buf2Json(payload)
+  } catch (e) {
+    return
+  }
+  if (!parsed || parsed.method !== 'CONFIG_CHANGED') return
+  const cfg = parsed.params && parsed.params.config
+  if (!cfg || cfg.backgroundAlerts !== false) return
+  // The page is paused, so the phone's Off setting arrived here instead.
+  disposeMessaging()
+  try {
+    exit()
+  } catch (e) {
+    // runtime may already be stopping the service
   }
 }
 
 function messageBuilder() {
   if (!messaging) {
     messaging = new MessageBuilder({ appId: APP_ID, ble: ble })
-    messaging.connect()
+    lastMessaging = messaging
+    const current = messaging
+    current.on('call', (message) => handleSideCall(current, message))
+    current.connect()
   }
   return messaging
+}
+
+// End this request but leave the BLE receive callback in place until the page
+// takes it back. If the page is paused, this callback still hears the phone's
+// setting change and can stop the service. The next request registers a fresh
+// builder and takes the callback again.
+function closeMessaging() {
+  const current = messaging
+  messaging = null
+  if (!current) return
+  try {
+    current.sendClose()
+  } catch (e) {
+    // runtime may already have closed the channel
+  }
+}
+
+function disposeMessaging() {
+  const current = messaging || lastMessaging
+  messaging = null
+  lastMessaging = null
+  if (!current) return
+  try {
+    current.disConnect()
+  } catch (e) {
+    // runtime may already have closed the channel
+  }
 }
 
 function requestWeather() {
@@ -58,24 +111,31 @@ function requestWeather() {
     const finish = (fn, value) => {
       if (settled) return
       settled = true
+      clearTimeout(timer)
+      closeMessaging()
       fn(value)
     }
     const timer = setTimeout(() => {
       finish(reject, new Error('background weather timeout'))
     }, 25000)
     try {
-      messageBuilder()
-        .request({ method: 'GET_WEATHER', params: { force: true } }, { timeout: 20000 })
-        .then((data) => {
-          clearTimeout(timer)
-          finish(resolve, data)
-        })
-        .catch((err) => {
-          clearTimeout(timer)
-          finish(reject, err)
-        })
+      const request = messageBuilder().request(
+        { jsonrpc: 'hmrpcv1', method: 'GET_WEATHER', params: { force: true } },
+        { timeout: 20000 }
+      )
+      request.then((reply) => {
+        if (!reply || reply.jsonrpc !== 'hmrpcv1') {
+          finish(reject, new Error('background weather reply missing jsonrpc'))
+          return
+        }
+        if (reply.error) {
+          finish(reject, new Error(reply.error.message || 'side service error'))
+          return
+        }
+        finish(resolve, reply.result)
+      })
+      request.catch((err) => finish(reject, err))
     } catch (e) {
-      clearTimeout(timer)
       finish(reject, e)
     }
   })
@@ -103,6 +163,7 @@ AppService({
   onInit() {
     if (initialised) return
     initialised = true
+    logger.log('background service onInit')
     const stored = readState()
     if (!stored || !stored.lastCheckAt) {
       // Wait one interval after opt-in instead of hitting BLE while the user
@@ -122,11 +183,7 @@ AppService({
 
   onDestroy() {
     initialised = false
-    try {
-      if (messaging) messaging.disConnect()
-    } catch (e) {
-      // runtime may already have closed the channel
-    }
-    messaging = null
+    logger.log('background service onDestroy')
+    disposeMessaging()
   }
 })

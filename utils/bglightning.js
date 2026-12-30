@@ -65,16 +65,19 @@ export function runBackgroundCheck(deps) {
   const now = deps.now()
   const previousState = deps.readAlertState()
   const lastCheckAt = previousState ? previousState.lastCheckAt : deps.lastCheckAt
-  if (!dueForCheck(lastCheckAt, now)) return { skipped: true }
+  if (!dueForCheck(lastCheckAt, now)) return Promise.resolve({ skipped: true })
   return Promise.resolve()
     .then(() => deps.requestWeather())
     .then((data) => {
-      if (!data || !data.ok) return { ok: false }
-      if (data.config && (data.config.backgroundAlerts === false || !data.config.stationId || !data.config.token)) {
-        // Opted out, or the station/token was cleared: stop checking.
+      const cfg = data && data.config
+      if (cfg && (cfg.backgroundAlerts === false || !cfg.stationId || !cfg.token)) {
+        // Opted out, or the station/token was cleared: stop checking. This
+        // also covers the side service's NO_STATION / NO_TOKEN error replies,
+        // which carry ok: false but the config that explains them.
         if (deps.exit) deps.exit()
         return { disabled: true }
       }
+      if (!data || !data.ok) return { ok: false }
       const prev = previousState || deps.readLastReading()
       const notify = shouldBackgroundAlert(prev, data)
       if (notify) {

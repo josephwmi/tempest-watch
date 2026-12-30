@@ -3,6 +3,29 @@
 What changed for the people wearing the watch. `npm run check` fails when the
 newest entry here is not the version in `app.json`.
 
+## 2.11.2
+
+- Background lightning alerts now complete their weather check. The App
+  Service sends the request in the form the phone service expects and reads
+  the reply.
+- The watch page gets Bluetooth replies back after a background check. On
+  refresh, the page takes its reply handler back if the service took it.
+- Turning **Lightning alerts in the background** off on the phone now stops
+  the background service at once. You no longer need to reopen the app.
+
+## 2.11.1
+
+- Fixed the phone settings Select boxes showing empty choices for saved
+  settings, and after **Clear saved data** they now show the reset defaults.
+- A launch with a saved reading no longer drops to "No reading yet" while the
+  config loads. A slow or failed config reply keeps the saved screen.
+- Background lightning alerts now start reliably after permission is granted.
+  A failed start is retried later, the first check waits one 15-minute
+  interval, a skipped check no longer fails, and the service exits when the
+  setting is off or the station or token is cleared.
+- Added Node tests that load the real App Service with stubbed Zepp modules to
+  cover the service wiring.
+
 ## 2.11.0
 
 - New **Lightning alerts in the background** setting, off by default. When on,
